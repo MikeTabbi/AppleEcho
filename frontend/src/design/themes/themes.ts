@@ -1,0 +1,220 @@
+import type { EchoTheme, ThemeId } from './types'
+
+const echoAurora: EchoTheme = {
+  id: 'echo-aurora',
+  name: 'Echo Aurora',
+  mood: 'Blue, violet and cyan light drifting through a night sky.',
+  scheme: 'dark',
+  color: {
+    canvas: '#070A1F',
+    canvasDeep: '#03040E',
+    surface: '#141A3A',
+    text: '#F3F5FF',
+    textMuted: '#B4BDE3',
+    accent: '#7C8CFF',
+    accentAlt: '#3FE0F0',
+    accentSoft: '#B47CFF',
+    glow: '#A9F0FF',
+  },
+  ambient: { colors: ['#4B3BFF', '#8E44FF', '#17C3E6', '#1E2A8A'], opacity: 0.55, speed: 1 },
+  lighting: { key: '#9FB4FF', rim: '#66F0FF', ambient: '#1A1F4D', intensity: 1 },
+  glass: {
+    fill: '#0B0F2A',
+    fillAlpha: 0.5,
+    blur: 'regular',
+    saturate: 1.6,
+    edgeAlpha: 0.2,
+    sheenAlpha: 0.38,
+    shadow: '#000000',
+    shadowAlpha: 0.45,
+  },
+  particles: { palette: ['#A9F0FF', '#B47CFF', '#7C8CFF'], density: 'balanced', behavior: 'drift' },
+  typography: { displayWeight: 680, displayWidth: 100 },
+  motion: { spring: 'gentle' },
+}
+
+const midnightEcho: EchoTheme = {
+  id: 'midnight-echo',
+  name: 'Midnight Echo',
+  mood: 'Black, navy and silver under a single cinematic key light.',
+  scheme: 'dark',
+  color: {
+    canvas: '#05070D',
+    canvasDeep: '#010204',
+    surface: '#121826',
+    text: '#EEF2F8',
+    textMuted: '#9BA5B9',
+    accent: '#C7D0E0',
+    accentAlt: '#4A6FB5',
+    accentSoft: '#8EA4CF',
+    glow: '#E3EBFF',
+  },
+  ambient: { colors: ['#0E1C40', '#1D3266', '#3B4F80', '#0A1124'], opacity: 0.5, speed: 0.6 },
+  lighting: { key: '#E8EEFF', rim: '#8FA8FF', ambient: '#0B0F1C', intensity: 1.25 },
+  glass: {
+    fill: '#0A0F1C',
+    fillAlpha: 0.55,
+    blur: 'regular',
+    saturate: 1.2,
+    edgeAlpha: 0.18,
+    sheenAlpha: 0.4,
+    shadow: '#000000',
+    shadowAlpha: 0.6,
+  },
+  particles: { palette: ['#E3EBFF', '#8EA4CF'], density: 'sparse', behavior: 'shimmer' },
+  typography: { displayWeight: 560, displayWidth: 88 },
+  motion: { spring: 'float' },
+}
+
+const emeraldFlow: EchoTheme = {
+  id: 'emerald-flow',
+  name: 'Emerald Flow',
+  mood: 'Green and teal currents with liquid reflections.',
+  scheme: 'dark',
+  color: {
+    canvas: '#04140F',
+    canvasDeep: '#010806',
+    surface: '#0E241D',
+    text: '#ECFFF7',
+    textMuted: '#9CCFBF',
+    accent: '#34E3A4',
+    accentAlt: '#18B8A8',
+    accentSoft: '#A6F5D6',
+    glow: '#C2FFE9',
+  },
+  ambient: { colors: ['#0F766E', '#059669', '#2DD4BF', '#064E3B'], opacity: 0.5, speed: 0.8 },
+  lighting: { key: '#B5FFE4', rim: '#5EEAD4', ambient: '#062B22', intensity: 1 },
+  glass: {
+    fill: '#06201A',
+    fillAlpha: 0.5,
+    blur: 'regular',
+    saturate: 1.5,
+    edgeAlpha: 0.2,
+    sheenAlpha: 0.32,
+    shadow: '#000000',
+    shadowAlpha: 0.5,
+  },
+  particles: { palette: ['#C2FFE9', '#34E3A4', '#18B8A8'], density: 'balanced', behavior: 'drift' },
+  typography: { displayWeight: 640, displayWidth: 92 },
+  motion: { spring: 'gentle' },
+}
+
+const solarEcho: EchoTheme = {
+  id: 'solar-echo',
+  name: 'Solar Echo',
+  mood: 'Orange and amber warmth, like late sun through glass.',
+  scheme: 'dark',
+  color: {
+    canvas: '#160903',
+    canvasDeep: '#090301',
+    surface: '#2A140A',
+    text: '#FFF5EA',
+    textMuted: '#E2B99A',
+    accent: '#FF9F1C',
+    accentAlt: '#FFC857',
+    accentSoft: '#FF7A45',
+    glow: '#FFE2A8',
+  },
+  ambient: { colors: ['#FF7A00', '#FFB703', '#E85D04', '#7A2400'], opacity: 0.5, speed: 1.1 },
+  lighting: { key: '#FFD58A', rim: '#FF8A3D', ambient: '#2B1206', intensity: 1.15 },
+  glass: {
+    fill: '#241006',
+    fillAlpha: 0.55,
+    blur: 'regular',
+    saturate: 1.4,
+    edgeAlpha: 0.22,
+    sheenAlpha: 0.34,
+    shadow: '#000000',
+    shadowAlpha: 0.5,
+  },
+  particles: { palette: ['#FFE2A8', '#FFC857', '#FF9F1C'], density: 'balanced', behavior: 'rise' },
+  typography: { displayWeight: 720, displayWidth: 96 },
+  motion: { spring: 'bouncy' },
+}
+
+const prism: EchoTheme = {
+  id: 'prism',
+  name: 'Prism',
+  mood: 'Iridescent colour splitting through optical glass.',
+  scheme: 'dark',
+  color: {
+    canvas: '#0A0614',
+    canvasDeep: '#040209',
+    surface: '#1B1230',
+    text: '#FFFFFF',
+    textMuted: '#D2CAEE',
+    accent: '#FF5FD2',
+    accentAlt: '#5EEAD4',
+    accentSoft: '#FDE68A',
+    glow: '#FFFFFF',
+  },
+  ambient: { colors: ['#FF5FD2', '#7C5CFF', '#38E8D0', '#FFD36E'], opacity: 0.5, speed: 1.3 },
+  lighting: { key: '#FFFFFF', rim: '#FF9DEB', ambient: '#160C2B', intensity: 1.2 },
+  glass: {
+    fill: '#120A24',
+    fillAlpha: 0.5,
+    blur: 'thick',
+    saturate: 1.9,
+    edgeAlpha: 0.28,
+    sheenAlpha: 0.45,
+    shadow: '#000000',
+    shadowAlpha: 0.45,
+  },
+  particles: {
+    palette: ['#FF5FD2', '#5EEAD4', '#FDE68A', '#A78BFA'],
+    density: 'lush',
+    behavior: 'shimmer',
+  },
+  typography: { displayWeight: 760, displayWidth: 100 },
+  motion: { spring: 'bouncy' },
+}
+
+const frost: EchoTheme = {
+  id: 'frost',
+  name: 'Frost',
+  mood: 'White and pale blue, crystalline and translucent.',
+  scheme: 'light',
+  color: {
+    canvas: '#EEF4FB',
+    canvasDeep: '#D6E4F3',
+    surface: '#FFFFFF',
+    text: '#0B1A2C',
+    textMuted: '#475B73',
+    accent: '#2F6FE4',
+    accentAlt: '#1E8FC9',
+    accentSoft: '#9CC9F5',
+    glow: '#FFFFFF',
+  },
+  ambient: { colors: ['#CFE6FF', '#E9F3FF', '#B8D8FF', '#F5FAFF'], opacity: 0.7, speed: 0.7 },
+  lighting: { key: '#FFFFFF', rim: '#BFE0FF', ambient: '#DCE9F7', intensity: 0.9 },
+  glass: {
+    fill: '#FFFFFF',
+    fillAlpha: 0.55,
+    blur: 'thick',
+    saturate: 1.3,
+    edgeAlpha: 0.7,
+    sheenAlpha: 0.9,
+    shadow: '#1E3C6E',
+    shadowAlpha: 0.14,
+  },
+  particles: { palette: ['#FFFFFF', '#CFE6FF'], density: 'sparse', behavior: 'shimmer' },
+  typography: { displayWeight: 600, displayWidth: 84 },
+  motion: { spring: 'gentle' },
+}
+
+export const themes: Record<ThemeId, EchoTheme> = {
+  'echo-aurora': echoAurora,
+  'midnight-echo': midnightEcho,
+  'emerald-flow': emeraldFlow,
+  'solar-echo': solarEcho,
+  prism,
+  frost,
+}
+
+export const themeList: readonly EchoTheme[] = Object.values(themes)
+
+export const DEFAULT_THEME_ID: ThemeId = 'echo-aurora'
+
+export function isThemeId(value: unknown): value is ThemeId {
+  return typeof value === 'string' && value in themes
+}

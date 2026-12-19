@@ -1,0 +1,7 @@
+#!/bin/sh
+# AppleEcho privacy guard: blocks commits that contain private communication data.
+# Enabled by `make hooks` (part of `make setup`): git config core.hooksPath .githooks
+ROOT="$(git rev-parse --show-toplevel)"
+PYTHON="$ROOT/backend/.venv/bin/python"
+[ -x "$PYTHON" ] || PYTHON="python3"
+exec "$PYTHON" "$ROOT/scripts/privacy_check.py" --staged

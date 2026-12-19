@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# PRIVATE DATA: never commit communication data. See docs/PRIVACY.md.
+# The pre-commit hook (.githooks/pre-commit) enforces this as a second line of
+# defence: it also rejects any staged SQLite file, whatever its name.
+# ─────────────────────────────────────────────────────────────────────────────
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.storedata
+*.storedata-wal
+*.storedata-shm
+*.abcddb
+*.abcddb-wal
+*.abcddb-shm
+chat.db*
+CallHistory.storedata*
+*.vcf
+.env
+.env.*
+
+# Generated data and exports (synthetic data is regenerated deterministically)
+data/*
+!data/README.md
+exports/
+snapshots/
+
+# Project-local toolchain and dependencies (rebuilt by `make setup`)
+.tools/
+backend/.venv/
+node_modules/
+
+# Build output and caches
+frontend/dist/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage/
+
+# OS and editors
+.DS_Store
+*.swp
+.idea/
