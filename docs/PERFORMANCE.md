@@ -122,6 +122,78 @@ The entry stays inside the 150 kB gzip shell budget, and three.js is never in th
 - slower Macs;
 - frame times under reduced transparency or the lower quality tiers (the tiers never engaged on this machine).
 
+## Phase 2.5 regression check (2026-12-19)
+
+**Question:** did authentication, the provider layer, coverage, contact privacy, container units and the new environments slow Wrapped down compared with Phase 2?
+
+**Setup:** same machine, engines (WebKit 27.2, Google Chrome 159.0.8154.110), Playwright-core 1.66.1, headed, 1440 × 900 at device scale 2, `make dev` with the synthetic 2026 year (the dev API now requires the token, so pages were loaded through the Vite bootstrap). The script, which is not committed, ran from a scratch folder: `perf.mjs` for startup, playback and idle, and `tier.mjs` for the repeat runs. Mains or battery as found. **Run counts are stated per row.** WebKit reports rAF times in whole milliseconds.
+
+**Startup** (3 fresh contexts per engine; marks from `performance.now()`):
+
+| | Phase 2 | Phase 2.5 |
+|---|---|---|
+| Player mounted, WebKit | 201–237 ms | 144–181 ms (181, 149, 144) |
+| Player mounted, Chrome | 201–229 ms | 147–187 ms (187, 147, 150) |
+| First WebGL stage frame, WebKit | 570–600 ms | 489–543 ms (543, 495, 489) |
+| First WebGL stage frame, Chrome | 596 ms | 530–573 ms (573, 530, 535) |
+
+No regression. The first run in each engine is the slowest (cold module cache).
+
+**Full playback** (Begin, then autoplay to the end of scene 6. **2 runs per engine**, both shown as run 1 · run 2; median / p95 / max):
+
+| Scene | WebKit (60 Hz) | Chrome (120 Hz) |
+|---|---|---|
+| 2 A Year of Conversations | 17/19/33 · 17/19/25 ms | 8.3/8.4/24.4 · 8.3/8.4/25.0 ms |
+| 3 FaceTime Era | 17/19/59 · 17/19/63 ms | 8.3/8.5/33.3 · 8.3/8.5/33.2 ms |
+| 4 Inner Circle | 17/18/85 · 17/18/87 ms | 8.3/8.5/41.6 · 8.3/8.4/40.0 ms |
+| 5 Personality | 17/18/46 · 17/18/42 ms | 8.3/8.7/25.0 · 8.3/8.6/25.4 ms |
+| 6 Year in Numbers | 17/19/42 · 17/19/42 ms | 8.3/8.5/33.3 · 8.3/8.7/33.3 ms |
+| **All** | **17/19/85 · 17/19/87 ms** (3,542 · 3,545 frames) | **8.3/8.5/41.6 · 8.3/8.5/40.0 ms** (7,068 · 7,067 frames) |
+| Dropped (est.) | 17 · 15 | 15 · 15 |
+| Long tasks > 50 ms | 0 · 0 (WebKit does not report them) | 0 · 0 |
+| Browser CPU median (max) | 50.3% (102%) · 48.6% (104%) | 82.2% (196%) · 83.4% (183%) |
+
+- Playback lasted about 59 s per run. Phase 2's runs (about 70 s) included time after the last scene, so frame totals are not directly comparable. Per-frame statistics are.
+- **WebKit p95 is 19 ms in three scenes, where Phase 2 measured 18 ms.** Because WebKit rounds to whole milliseconds, a 1 ms step is within rounding noise, but it is reported rather than hidden. The Inner Circle scene, which now runs per-frame label layout, kept its Phase 2 values (p95 18 ms, max 85–87 ms against 86 ms).
+- **Quality tier:** in one of the two WebKit playback runs, the adaptive monitor stepped down to tier 1 (device-pixel ratio 1.5) once. Three further WebKit runs (`tier.mjs`) stayed at tier 0 throughout. Result: 1 step-down in 5 WebKit runs; Chrome stayed at tier 0. Phase 2 never saw a step-down in its single run.
+- **Found while measuring, from Phase 2:** at 60 Hz the tier can never step back up. Recovery needs a p95 below 12 ms (`UP_MS` in `wrapped/engine/quality.ts`), but a 60 Hz frame is 16.7 ms. So one bad window lowers the pixel ratio for the rest of the story. Phase 2.5 does not change this behaviour. It is logged for Phase 6 (make the thresholds relative to the display's refresh interval).
+- The isolated long frames (25–87 ms) still cluster at scene changes, as in Phase 2.
+
+**Idle** (Begin, play 3 s, Pause, wait 4 s, then count rAF callbacks for 5 s, recorder off; 1 run per engine):
+
+| | rAF while paused (5 s) | CPU while paused | rAF playing (2 s) |
+|---|---|---|---|
+| WebKit | **0** | 0.1% | 484 |
+| Chrome | **0** | 3.1% | 960 |
+
+Chrome's paused CPU (3.1%, against 0.0% in Phase 2) is the median of five 1 s `ps` samples summed across Chrome's processes. The frame count shows no rendering, so it is likely background browser work. It was not investigated further.
+
+**Memory** (first measurement in the project): Chrome `performance.memory.usedJSHeapSize` after a full playback was **49.4 MB** (1 run). WebKit does not expose it.
+
+**API** (warm cache, `curl` with the token, 6 requests each): `/api/health` 0.7–1.2 ms, `/api/data/status` 1.0–1.2 ms, `/api/wrapped/2026` 1.0–1.2 ms (cached by generation), `/api/dataset` 5.4–5.8 ms.
+
+**Production bundle** (`vite build`, Vite 8.4.4):
+
+| Asset | Phase 2 | Phase 2.5 | Loaded |
+|---|---|---|---|
+| Entry JS | 435.93 kB · 142.73 kB gzip | 440.64 kB · **145.30 kB gzip** (+2.6) | At start |
+| CSS | 51.85 kB · 10.76 kB gzip | 57.21 kB · 11.54 kB gzip | At start |
+| Echo stage (three.js) | 557.85 kB · 137.44 kB gzip | 557.85 kB · 137.46 kB gzip | Lazily, in Wrapped with WebGL |
+| Design Lab (with the gallery) | in entry | 82.36 kB · 14.80 kB gzip | Lazily, `#/design-lab` |
+| Settings | — | 15.10 kB · 5.34 kB gzip | Lazily, `#/settings` |
+| Onboarding | — | 7.69 kB · 2.92 kB gzip | Lazily, `#/onboarding` |
+| Shared settings pieces | — | 0.94 + 0.39 kB gzip | With Settings or Onboarding |
+
+The entry stays inside the 150 kB gzip budget, with 4.70 kB of headroom left. Settings, Onboarding and the Design Lab were made lazy so that the Phase 2.5 screens do not grow the entry. `vite build` took 183 ms. Sizes are from the final `make check` build. The frame, startup and idle runs used the dev server just before the last small changes (stale-consent handling, dialog opacity, the pre-paint background rule), none of which touch the playback path.
+
+**Not measured in Phase 2.5:**
+- real Safari (remote automation is off);
+- GPU time and power;
+- WebKit memory;
+- reduced-transparency frame times;
+- a cold API cache;
+- the built-in display at full screen.
+
 ## How measurements are taken
 
 - **Frame times:** a development-only recorder (`?perf=1`, `frontend/src/wrapped/perf/frameRecorder.ts`) logs `requestAnimationFrame` intervals per scene during scripted playback. The Phase 2 scripts (Playwright, run from a scratch folder, not committed) read `window.__aePerf`.

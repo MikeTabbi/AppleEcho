@@ -3,7 +3,8 @@
 
 Runs as the pre-commit hook (.githooks/pre-commit) and as `make privacy-check`. It blocks:
 
-* paths that look like Apple databases, contacts exports, secrets, or data/export folders;
+* paths that look like Apple databases, contacts exports, secrets, or data/export folders,
+  the per-launch runtime folder (session token) and local review artifacts;
 * any SQLite database, whatever it is called (detected from the file header);
 * unusually large files, which are rarely source code.
 
@@ -26,7 +27,7 @@ BLOCKED_NAME_PATTERNS = (
     "*.abcddb", "*.abcddb-wal", "*.abcddb-shm",
     "chat.db*", "callhistory.storedata*", "*.vcf", ".env", ".env.*",
 )  # fmt: skip
-BLOCKED_DIRECTORIES = ("data/", "exports/", "snapshots/")
+BLOCKED_DIRECTORIES = ("data/", "exports/", "snapshots/", ".run/", ".review/")
 ALLOWED_PATHS = ("data/README.md",)
 SQLITE_HEADER = b"SQLite format 3\x00"
 MAX_BYTES = 5 * 1024 * 1024
@@ -41,7 +42,7 @@ def reasons_to_block(path: str, head: bytes, size: int) -> list[str]:
     if any(fnmatch.fnmatchcase(name, pattern) for pattern in BLOCKED_NAME_PATTERNS):
         reasons.append("matches a private-data file pattern")
     if any(path.lower().startswith(folder) for folder in BLOCKED_DIRECTORIES):
-        reasons.append("is inside a data, export or snapshot folder")
+        reasons.append("is inside a data, export, snapshot, runtime or review folder")
     if head.startswith(SQLITE_HEADER):
         reasons.append("is a SQLite database")
     if size > MAX_BYTES:

@@ -91,6 +91,7 @@ export function Personality({ data, time, reducedMotion: reduced, seed }: SceneP
           </button>
         </motion.div>
 
+        {data.context.byHour && data.context.peakHour !== null ? (
         <motion.div className="mt-5 flex items-center gap-4" style={dial}>
           <HourDial
             byHour={data.context.byHour}
@@ -106,6 +107,7 @@ export function Personality({ data, time, reducedMotion: reduced, seed }: SceneP
             <span>Messages and calls by hour of the day</span>
           </p>
         </motion.div>
+        ) : null}
       </div>
 
 

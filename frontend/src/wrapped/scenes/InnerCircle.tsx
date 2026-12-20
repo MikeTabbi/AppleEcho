@@ -1,5 +1,7 @@
-import { motion, type MotionValue, useTransform } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { motion, type MotionValue, useSpring, useTransform } from 'motion/react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+
+import type { ContactLabel } from '../../privacy/contacts'
 
 import {
   formatCount,
@@ -10,6 +12,7 @@ import {
 import type { ContactDetail, SceneProps } from '../engine/types'
 import { orbitLayout } from '../stage/rings'
 import { arrivalTime, orbitPoint } from './innerCircleMath'
+import { type LabelPlacement, layoutLabels } from './labelLayout'
 import { usePlayerActions } from './kit/actions'
 import { Dialog } from './kit/Dialog'
 import { type StageGeometry, toPixels, useStageGeometry } from './kit/geometry'
@@ -18,10 +21,25 @@ import { beat, curves, springCurve, useReveal } from './kit/timeline'
 
 const bouncy = springCurve(0.3)
 
+/** A ranked person as the scene may show them: statistics plus a label from the privacy layer. */
+export type CirclePerson = ContactDetail & { label: ContactLabel }
+
 export interface InnerCircleData {
-  top: ContactDetail[]
+  top: CirclePerson[]
   daysInYear: number
 }
+
+const LABEL_FALLBACK = { width: 150, height: 30 }
+
+const sphereDiameter = (messages: number, max: number, g: StageGeometry) =>
+  (0.15 + 0.2 * Math.sqrt(messages / max)) * g.u * (g.wide ? 1 : 0.9)
+
+const ariaFor = (c: CirclePerson) =>
+  `${c.label.text}, number ${c.rank}, ${formatCount(c.messages_total)} messages exchanged. Show details.`
+
+/** "1,234" or "Not available": a withheld statistic is never shown as zero. */
+const countOr = (value: number | null, unit?: [string, string]) =>
+  value === null ? 'Not available' : unit ? `${formatCount(value)} ${value === 1 ? unit[0] : unit[1]}` : formatCount(value)
 
 function Sphere({
   contact,
@@ -31,16 +49,16 @@ function Sphere({
   reduced,
   onSelect,
 }: {
-  contact: ContactDetail
+  contact: CirclePerson
   max: number
   time: MotionValue<number>
   g: StageGeometry
   reduced: boolean
-  onSelect: (contact: ContactDetail) => void
+  onSelect: (contact: CirclePerson) => void
 }) {
   // On phones the names are a list under the orbits (ContactList), which is also the keyboard path.
   const labelled = g.wide
-  const diameter = (0.15 + 0.2 * Math.sqrt(contact.messages_total / max)) * g.u * (g.wide ? 1 : 0.9)
+  const diameter = sphereDiameter(contact.messages_total, max, g)
   const point = useTransform(time, (t) => orbitPoint(contact.rank, t, g.aspect, reduced))
   const x = useTransform(point, (p) => p.x * g.u)
   const y = useTransform(point, (p) => p.y * g.u)
@@ -70,26 +88,68 @@ function Sphere({
         style={{ width: diameter, height: diameter, marginLeft: -diameter / 2, marginTop: -diameter / 2, scale: combined }}
         whileHover={{ filter: 'brightness(1.12)' }}
         onClick={() => onSelect(contact)}
-        aria-label={labelled ? `${contact.display_name}, number ${contact.rank}, ${formatCount(contact.messages_total)} messages exchanged. Show details.` : undefined}
+        aria-label={labelled ? ariaFor(contact) : undefined}
         aria-hidden={labelled ? undefined : true}
         tabIndex={labelled ? undefined : -1}
       >
-        <span aria-hidden className="contact-orb-initial type-display" style={{ fontSize: diameter * 0.36 }}>
-          {contact.display_name.slice(0, 1)}
-        </span>
+        {contact.label.initial ? (
+          <span aria-hidden className="contact-orb-initial type-display" style={{ fontSize: diameter * 0.36 }}>
+            {contact.label.initial}
+          </span>
+        ) : null}
       </motion.button>
-      {labelled ? (
-        <span aria-hidden className="contact-label glass" data-tier="thin" style={{ top: diameter / 2 + 8 }}>
-          <span className="tabular contact-label-rank">{contact.rank}</span>
-          <span className="font-semibold">{contact.display_name}</span>
-          <span className="tabular">{formatCount(contact.messages_total)}</span>
-        </span>
-      ) : null}
     </motion.div>
   )
 }
 
-function Connections({ top, time, g, reduced }: { top: ContactDetail[]; time: MotionValue<number>; g: StageGeometry; reduced: boolean }) {
+/**
+ * Name labels live in their own layer above every sphere, so a sphere passing in front can never
+ * cover a name. Each frame, `layoutLabels` moves a label above or further below its sphere only
+ * when its preferred spot would overlap another label or sphere; a spring smooths the move.
+ */
+function OrbitLabel({
+  contact,
+  max,
+  time,
+  g,
+  reduced,
+  placements,
+  onMeasure,
+}: {
+  contact: CirclePerson
+  max: number
+  time: MotionValue<number>
+  g: StageGeometry
+  reduced: boolean
+  placements: MotionValue<LabelPlacement[]>
+  onMeasure: (rank: number, size: { width: number; height: number }) => void
+}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const diameter = sphereDiameter(contact.messages_total, max, g)
+  const point = useTransform(time, (t) => orbitPoint(contact.rank, t, g.aspect, reduced))
+  const target = useTransform(placements, (ps) => ps.find((p) => p.id === contact.rank)?.dy ?? diameter / 2 + 8)
+  const smoothed = useSpring(target, { stiffness: 260, damping: 32 })
+  const dy = reduced ? target : smoothed
+  const x = useTransform(point, (p) => p.x * g.u)
+  const py = useTransform(point, (p) => p.y * g.u)
+  const y = useTransform([py, dy], ([a, b]) => (a as number) + (b as number))
+  const appear = useTransform(time, (t) => (reduced ? beat(t, 0.3, 0.5) : beat(t, arrivalTime(contact.rank) + 0.35, 0.5, curves.standard)))
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el) onMeasure(contact.rank, { width: el.offsetWidth, height: el.offsetHeight })
+  }, [contact.rank, contact.label.text, onMeasure])
+  return (
+    <motion.div aria-hidden className="absolute top-0 left-0" style={{ x, y, opacity: appear }}>
+      <span ref={ref} className="contact-label glass" data-tier="thin" data-rank={contact.rank}>
+        <span className="tabular contact-label-rank">{contact.rank}</span>
+        <span className="font-semibold">{contact.label.text}</span>
+        <span className="tabular">{formatCount(contact.messages_total)}</span>
+      </span>
+    </motion.div>
+  )
+}
+
+function Connections({ top, time, g, reduced }: { top: CirclePerson[]; time: MotionValue<number>; g: StageGeometry; reduced: boolean }) {
   const layout = orbitLayout(g.aspect)
   const cx = g.width / 2 + layout.cx * g.u
   const cy = g.height / 2 + layout.cy * g.u
@@ -102,7 +162,7 @@ function Connections({ top, time, g, reduced }: { top: ContactDetail[]; time: Mo
         </linearGradient>
       </defs>
       {top.map((c) => (
-        <Link key={c.contact_id} rank={c.rank} time={time} g={g} cx={cx} cy={cy} reduced={reduced} />
+        <Link key={c.rank} rank={c.rank} time={time} g={g} cx={cx} cy={cy} reduced={reduced} />
       ))}
     </svg>
   )
@@ -116,7 +176,7 @@ function Link({ rank, time, g, cx, cy, reduced }: { rank: number; time: MotionVa
 }
 
 /** Phones: each person arrives in the list as their sphere arrives in orbit. */
-function ContactRow({ contact, time, reduced, onSelect }: { contact: ContactDetail; time: MotionValue<number>; reduced: boolean; onSelect: (contact: ContactDetail) => void }) {
+function ContactRow({ contact, time, reduced, onSelect }: { contact: CirclePerson; time: MotionValue<number>; reduced: boolean; onSelect: (contact: CirclePerson) => void }) {
   const appear = useReveal(time, reduced ? 0.3 : arrivalTime(contact.rank) + 0.3, 0.6, reduced, { y: 8 })
   return (
     <motion.li style={appear}>
@@ -125,10 +185,10 @@ function ContactRow({ contact, time, reduced, onSelect }: { contact: ContactDeta
         className="glass"
         data-tier="thin"
         onClick={() => onSelect(contact)}
-        aria-label={`${contact.display_name}, number ${contact.rank}, ${formatCount(contact.messages_total)} messages exchanged. Show details.`}
+        aria-label={ariaFor(contact)}
       >
         <span className="tabular contact-label-rank">{contact.rank}</span>
-        <span className="flex-1 font-semibold">{contact.display_name}</span>
+        <span className="flex-1 font-semibold">{contact.label.text}</span>
         <span className="tabular">{formatCount(contact.messages_total)}</span>
       </button>
     </motion.li>
@@ -153,8 +213,24 @@ function Fact({ label, value, note }: { label: string; value: string; note?: str
 export function InnerCircle({ data, time, reducedMotion: reduced }: SceneProps<InnerCircleData>) {
   const g = useStageGeometry()
   const { portal } = usePlayerActions()
-  const [selected, setSelected] = useState<ContactDetail | null>(null)
+  const [selected, setSelected] = useState<CirclePerson | null>(null)
   const max = useMemo(() => Math.max(...data.top.map((c) => c.messages_total)), [data.top])
+  // Measured label sizes (by rank) feed the per-frame collision-aware layout.
+  const sizes = useRef(new Map<number, { width: number; height: number }>())
+  const [onMeasure] = useState(() => (rank: number, size: { width: number; height: number }) => {
+    sizes.current.set(rank, size)
+  })
+  const placements = useTransform(time, (t) =>
+    layoutLabels(
+      [...data.top]
+        .sort((a, b) => a.rank - b.rank)
+        .map((c) => {
+          const p = orbitPoint(c.rank, t, g.aspect, reduced)
+          const size = sizes.current.get(c.rank) ?? LABEL_FALLBACK
+          return { id: c.rank, x: p.x * g.u, y: p.y * g.u, radius: sphereDiameter(c.messages_total, max, g) / 2, ...size }
+        }),
+    ),
+  )
   const eyebrow = useReveal(time, 0.3, 0.8, reduced, { y: 10 })
   const caption = useReveal(time, 5.6, 0.8, reduced, { y: 0 })
   // orbitPoint gives absolute stage coordinates, so spheres are placed from the stage centre.
@@ -162,7 +238,7 @@ export function InnerCircle({ data, time, reducedMotion: reduced }: SceneProps<I
 
   return (
     <div className="scene-root">
-      <div className="absolute inset-x-0 top-[9vh] flex flex-col items-center px-6 text-center">
+      <div className="absolute inset-x-0 top-[9cqh] flex flex-col items-center px-6 text-center">
         <motion.p className="text-eyebrow uppercase" style={eyebrow}>
           Your inner circle
         </motion.p>
@@ -182,15 +258,15 @@ export function InnerCircle({ data, time, reducedMotion: reduced }: SceneProps<I
       {g.wide ? (
         <ol className="sr-only">
           {data.top.map((c) => (
-            <li key={c.contact_id}>
-              {c.display_name}: {formatCount(c.messages_total)} messages exchanged
+            <li key={c.rank}>
+              {c.label.text}: {formatCount(c.messages_total)} messages exchanged
             </li>
           ))}
         </ol>
       ) : (
         <ol className="contact-list" aria-label="Your top five">
           {data.top.map((c) => (
-            <ContactRow key={c.contact_id} contact={c} time={time} reduced={reduced} onSelect={setSelected} />
+            <ContactRow key={c.rank} contact={c} time={time} reduced={reduced} onSelect={setSelected} />
           ))}
         </ol>
       )}
@@ -199,13 +275,29 @@ export function InnerCircle({ data, time, reducedMotion: reduced }: SceneProps<I
         <Connections top={data.top} time={time} g={g} reduced={reduced} />
         <div className="absolute" style={{ left: origin.left, top: origin.top }}>
           {[...data.top].reverse().map((contact) => (
-            <Sphere key={contact.contact_id} contact={contact} max={max} time={time} g={g} reduced={reduced} onSelect={setSelected} />
+            <Sphere key={contact.rank} contact={contact} max={max} time={time} g={g} reduced={reduced} onSelect={setSelected} />
           ))}
+          {g.wide ? (
+            <div className="absolute top-0 left-0" style={{ zIndex: 400 }}>
+              {data.top.map((contact) => (
+                <OrbitLabel
+                  key={contact.rank}
+                  contact={contact}
+                  max={max}
+                  time={time}
+                  g={g}
+                  reduced={reduced}
+                  placements={placements}
+                  onMeasure={onMeasure}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
 
-      <Dialog open={selected !== null} onClose={() => setSelected(null)} title={selected?.display_name ?? ''} container={portal}>
+      <Dialog open={selected !== null} onClose={() => setSelected(null)} title={selected?.label.text ?? ''} container={portal}>
         {selected ? (
           <div>
             <p className="text-sm text-ink-muted">
@@ -215,28 +307,48 @@ export function InnerCircle({ data, time, reducedMotion: reduced }: SceneProps<I
               <Fact
                 label="Messages"
                 value={formatCount(selected.messages_total)}
-                note={`${formatCount(selected.messages_sent)} sent · ${formatCount(selected.messages_received)} received`}
+                note={
+                  selected.messages_sent !== null && selected.messages_received !== null
+                    ? `${formatCount(selected.messages_sent)} sent · ${formatCount(selected.messages_received)} received`
+                    : 'Split not shown for this person'
+                }
               />
-              <Fact label="Share" value={formatPercent(selected.share_of_direct)} note="of your one-to-one messages" />
+              <Fact
+                label="Share"
+                value={selected.share_of_direct === null ? 'Not available' : formatPercent(selected.share_of_direct)}
+                note="of your one-to-one messages"
+              />
               <Fact
                 label="FaceTime"
-                value={`${formatCount(selected.facetime_calls)} ${selected.facetime_calls === 1 ? 'call' : 'calls'}`}
-                note={selected.facetime_calls ? `${formatDurationShort(selected.facetime_seconds)} in total` : 'No answered FaceTime calls'}
+                value={countOr(selected.facetime_calls, ['call', 'calls'])}
+                note={
+                  selected.facetime_calls === null
+                    ? 'FaceTime history is unavailable'
+                    : selected.facetime_calls && selected.facetime_seconds !== null
+                      ? `${formatDurationShort(selected.facetime_seconds)} in total`
+                      : 'No answered FaceTime calls'
+                }
               />
               <Fact
                 label="Phone"
-                value={`${formatCount(selected.phone_calls)} ${selected.phone_calls === 1 ? 'call' : 'calls'}`}
-                note={selected.phone_calls ? `${formatDurationShort(selected.phone_seconds)} in total` : 'No answered phone calls'}
+                value={countOr(selected.phone_calls, ['call', 'calls'])}
+                note={
+                  selected.phone_calls === null
+                    ? 'Phone history is unavailable'
+                    : selected.phone_calls && selected.phone_seconds !== null
+                      ? `${formatDurationShort(selected.phone_seconds)} in total`
+                      : 'No answered phone calls'
+                }
               />
               <Fact
                 label="In touch"
-                value={`${formatCount(selected.days_in_touch)} days`}
+                value={selected.days_in_touch === null ? 'Not available' : `${formatCount(selected.days_in_touch)} days`}
                 note={`of ${data.daysInYear}, about ${(selected.messages_total / (data.daysInYear / 7)).toFixed(0)} messages a week`}
               />
               <Fact
                 label="Longest streak"
-                value={`${formatCount(selected.longest_streak_days)} ${selected.longest_streak_days === 1 ? 'day' : 'days'}`}
-                note={`Busiest month: ${monthName(selected.busiest_month)}`}
+                value={countOr(selected.longest_streak_days, ['day', 'days'])}
+                note={selected.busiest_month === null ? undefined : `Busiest month: ${monthName(selected.busiest_month)}`}
               />
             </dl>
           </div>

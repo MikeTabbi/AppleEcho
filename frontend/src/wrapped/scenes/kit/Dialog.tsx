@@ -16,6 +16,10 @@ interface DialogProps {
   /** Rendered into this element (the player root), so it stays inside full screen. */
   container?: Element | null
   className?: string
+  /** Long titles (settings, explanations) use a smaller heading. */
+  compact?: boolean
+  /** Long content scrolls inside the panel body, so the glass edge and title stay put. */
+  scroll?: boolean
 }
 
 const FOCUSABLE =
@@ -26,7 +30,7 @@ const FOCUSABLE =
  * same position. Focus moves in on open, is trapped while open, and returns to the opener on close.
  * Escape closes it without leaving the story.
  */
-export function Dialog({ open, onClose, title, children, container, className = '' }: DialogProps) {
+export function Dialog({ open, onClose, title, children, container, className = '', compact = false, scroll = false }: DialogProps) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const opener = useRef<Element | null>(null)
@@ -83,7 +87,7 @@ export function Dialog({ open, onClose, title, children, container, className = 
             type="button"
             aria-label="Close details"
             tabIndex={-1}
-            className="absolute inset-0 cursor-default bg-canvas-deep/55"
+            className={`absolute inset-0 cursor-default ${scroll ? 'bg-canvas-deep/75' : 'bg-canvas-deep/55'}`}
             onClick={onClose}
           />
           <motion.div
@@ -91,7 +95,7 @@ export function Dialog({ open, onClose, title, children, container, className = 
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className={`glass relative w-full max-w-md p-6 sm:p-7 ${className}`}
+            className={`glass dialog-panel relative w-full p-6 sm:p-7 ${className.includes('max-w-') ? '' : 'max-w-md'} ${className}`}
             data-tier="regular"
             initial={{ y: 24, scale: 0.97 }}
             animate={{ y: 0, scale: 1 }}
@@ -99,12 +103,12 @@ export function Dialog({ open, onClose, title, children, container, className = 
             transition={spring.gentle}
           >
             <div className="flex items-start justify-between gap-4">
-              <h2 id={titleId} className="type-display text-title">
+              <h2 id={titleId} className={`type-display ${compact ? 'text-2xl' : 'text-title'}`}>
                 {title}
               </h2>
               <GlassIconButton label="Close" icon={<X size={18} />} onClick={onClose} />
             </div>
-            <div className="mt-5">{children}</div>
+            <div className={scroll ? 'dialog-scroll mt-5' : 'mt-5'}>{children}</div>
           </motion.div>
         </motion.div>
       ) : null}

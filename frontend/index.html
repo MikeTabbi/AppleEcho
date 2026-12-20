@@ -8,8 +8,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>AppleEcho</title>
     <style>
-      /* First paint before the theme loads: no white flash. */
-      html { background: #05060f; }
+      /* First paint before the theme loads: no white flash. It stops applying once the provider
+         marks the root (data-theme), so the layered theme background is not overridden. */
+      html:not([data-theme]) { background: #05060f; }
     </style>
   </head>
   <body>

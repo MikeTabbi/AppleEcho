@@ -34,7 +34,11 @@ class ResizeObserverStub {
   disconnect() {}
 }
 
+// Build-tool tests (frontend/build) run in Node, without a DOM.
+const hasDom = typeof window !== 'undefined'
+
 beforeEach(() => {
+  if (!hasDom) return
   mockMatchMedia()
   Object.defineProperty(window, 'ResizeObserver', { configurable: true, writable: true, value: ResizeObserverStub })
   // jsdom has no canvas: report no 2D or WebGL context instead of logging "not implemented".
@@ -42,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  if (!hasDom) return
   cleanup()
   localStorage.clear()
   const root = document.documentElement

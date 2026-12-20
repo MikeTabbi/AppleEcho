@@ -8,7 +8,7 @@ AppleEcho is a privacy-first, local-only macOS app. It turns iMessage, FaceTime 
 2. **Phase gates:** work only inside the phase the owner has approved. When a phase is done, run `make check`, update the docs, summarize, and **stop for approval** before starting the next one.
 3. The owner's requirements are preserved word for word in [docs/source/](docs/source/). They are binding, and every creative-direction requirement in them must be kept. Never edit those two files.
 
-**Current status (2026-12-19):** Phase 1 is approved. Phase 2 (the six-scene Wrapped prototype on synthetic data) is complete and awaiting the owner's review. Phase 3 (Apple data extraction) must not start, and no Apple data may be accessed, until the owner approves it and authorizes data access explicitly.
+**Current status (2026-12-19):** Phase 1 is approved. Phase 2 (the six-scene Wrapped prototype) is complete. Phase 2.5 (real-data readiness: API auth, providers, consent, coverage, contact privacy, safe SQLite, all on synthetic data) is complete on branch `feat/phase-2.5-data-readiness` and awaiting the owner's review. Phase 3 (Apple data extraction) must not start, and no Apple data may be accessed, until the owner approves it and authorizes data access explicitly.
 
 ## Non-negotiables (from the owner)
 
@@ -28,6 +28,11 @@ AppleEcho is a privacy-first, local-only macOS app. It turns iMessage, FaceTime 
 - Never send personal data (the owner's or derived statistics) to web searches, connectors or any external service.
 - Never bypass the pre-commit privacy guard (`--no-verify`) and never weaken `.gitignore`.
 - There is no earlier AppleEcho implementation. Do not search Drive, GitHub, artifacts or other workspaces for one.
+- **Never search the filesystem broadly** (`find /`, `find ~`, `grep -r ~`, `mdfind` without a scope). Such searches can pass through the protected stores above. Search only the repository, `.tools/`, the session scratchpad and caches you name explicitly.
+- **Do not print private values where you can read them:** no raw rows, `SELECT *`, names, phone numbers, email addresses, message text or per-person statistics in terminal output, logs or test output. From Phase 3, read only allowlisted diagnostics (`appleecho.diagnostics.SafeReport`, counts bucketed) ([docs/REAL_DATA_TESTING.md](docs/REAL_DATA_TESTING.md)).
+- **Screenshots and recordings show synthetic data only.** Never capture the screen while real data is displayed. Review artefacts go in the git-ignored `.review/` folder.
+- Do not request real macOS permissions (Full Disk Access, Contacts) and do not flip `REAL_DATA_EXTRACTION_ENABLED` without the owner's explicit, recorded Phase 3 authorization.
+- Never print, log or commit the session token (`.run/session.json`). It is git-ignored and blocked by the privacy hook. Use it only inside a command, for example to call the dev API in a curl check, without echoing it.
 
 ## Working rules
 
@@ -50,6 +55,8 @@ All of these use the project-local toolchain in `.tools/` (pinned in `toolchain.
 | `make synth` | Regenerate `data/synthetic/appleecho-synthetic.db` (deterministic, seed 2026). |
 | `make privacy-check` | Scan everything git would commit for private data. |
 
+`make dev` writes the per-launch token to `.run/session.json` for the Vite server. After restarting it, reload open pages (they get 401 "session ended" otherwise). To call the API by hand, read the token into a shell variable and send `Authorization: Bearer`, without printing it.
+
 Never install global tools (Homebrew, global npm packages, `pip --user`). TypeScript stays on 6.0.x until typescript-eslint supports 7 ([ADR 0003](docs/decisions/0003-frontend-stack.md)).
 
 ## Layout
@@ -57,13 +64,23 @@ Never install global tools (Homebrew, global npm packages, `pip --user`). TypeSc
 ```
 backend/                 Python 3.14 · FastAPI · SQLite (uv project, src layout)
   src/appleecho/
-    api/                 HTTP routes (/api/health, /api/dataset)
+    api/                 HTTP routes (health, dataset, wrapped, data, privacy)
+    security/            per-launch token, request guard, safe errors (docs/SECURITY.md)
+    providers/           data providers + the closed Phase 3 gate (docs/DATA_ACCESS.md)
+    consent/             persisted mode, consent, simulation, contact rules
+    service.py           resolves the active data, generation-keyed cache
+    dbaccess/            safe read-only SQLite + snapshots (docs/DATABASE_ACCESS.md)
+    diagnostics/         log redaction, allowlisted diagnostics
+    metrics/             Wrapped metrics and coverage
     privacy/             protected-path guard (Apple data locations)
     store/               normalized schema (schema.sql), read-only connections
     synthetic/           deterministic synthetic data generator
 frontend/                React 19 · TypeScript 6 · Vite 8 · Tailwind 4 · Motion
   src/design/            Echo Design: themes, tokens, motion, materials, motif, provider
-  src/features/          screens (design-lab now; wrapped and dashboard later)
+  src/features/          screens: overview, design-lab (+ personality gallery), settings, onboarding
+  src/data/ src/lib/     data status, mode badge, coverage text; API client and in-memory session
+  src/privacy/           displayContact: the one place a person becomes text
+  build/                 Vite plugin that bootstraps the session token into the HTML document
   src/wrapped/           story engine and scenes (Phase 2)
   src/three/ src/effects/ src/audio/ src/export/   placeholders with READMEs
 scripts/                 toolchain bootstrap, dev runner, privacy guard (+ tests)
@@ -84,6 +101,9 @@ data/                    generated data only (git-ignored except README)
 ## Backend rules
 
 - Listen on loopback only (`ensure_loopback`). `TrustedHostMiddleware` stays on, and no page may load assets from a CDN (Swagger and ReDoc are disabled).
+- Every `/api` route needs the session token except those in `PUBLIC_PATHS` (only `/api/health`). A new public route needs a reason in docs/SECURITY.md and must carry no personal data. Never add CORS headers.
+- Choose data only through `DataService.active()`. Never fall back to synthetic data in real mode. Metrics with a missing source return `null`, never 0.
+- Error messages and log lines are fixed sentences and codes, never values, paths or SQLite text.
 - Every path the app opens goes through `privacy.ensure_not_protected`. Data we did not generate is opened read-only (`open_store(read_only=True)`).
 - Apple's databases will be read only from private snapshot copies, never the originals (design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 - Python 3.14, ruff (rules in `backend/pyproject.toml`), pytest. Tests never touch real Apple paths: behavioural guard tests use the `fake_protected_root` fixture.

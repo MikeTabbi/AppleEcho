@@ -1,9 +1,13 @@
 import { motion, useTransform } from 'motion/react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Info } from 'lucide-react'
+import { useState } from 'react'
 
+import { headlineNotice } from '../../data/coverage'
+import { CoverageDetails } from '../../data/CoverageDetails'
 import { GlassButton } from '../../design/materials/GlassButton'
-import type { SceneProps } from '../engine/types'
+import type { Completeness, CoverageNotice, SceneProps, SourceCoverage } from '../engine/types'
 import { usePlayerActions } from './kit/actions'
+import { Dialog } from './kit/Dialog'
 import { RevealText } from './kit/RevealText'
 import { beat, curves, useReveal } from './kit/timeline'
 import { YearPicker } from './kit/YearPicker'
@@ -11,7 +15,9 @@ import { YearPicker } from './kit/YearPicker'
 export interface EchoBeginsData {
   year: number
   isSynthetic: boolean
-  coverageNote: boolean
+  notices: CoverageNotice[]
+  sources: SourceCoverage[]
+  completeness: Completeness
 }
 
 export const OPENING_LINE = 'Every conversation. Every connection. Your year, reflected.'
@@ -34,7 +40,9 @@ function YearDigit({ char, index, time, reduced }: { char: string; index: number
  * arrives digit by digit, the opening line rises, then a glass Begin button.
  */
 export function EchoBegins({ data, time, reducedMotion: reduced }: SceneProps<EchoBeginsData>) {
-  const { begin } = usePlayerActions()
+  const { begin, portal, skipped } = usePlayerActions()
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const notice = headlineNotice(data.notices)
   const veil = useTransform(time, (t) => 1 - beat(t, 0, reduced ? 0.4 : 1.6, curves.inOut))
   const eyebrow = useReveal(time, 1.0, 0.9, reduced, { y: 12 })
   const glowScale = useTransform(time, (t) => (reduced ? 1 : 0.6 + 0.4 * beat(t, 0.4, 3, curves.enter)))
@@ -50,7 +58,7 @@ export function EchoBegins({ data, time, reducedMotion: reduced }: SceneProps<Ec
         className="opening-glow"
         style={{ scale: glowScale, opacity: glowOpacity }}
       />
-      <div className="relative flex h-full flex-col items-center justify-end px-6 pb-[13vh] text-center sm:pb-[12vh]">
+      <div className="relative flex h-full flex-col items-center justify-end px-6 pb-[13cqh] text-center sm:pb-[12cqh]">
         <motion.p className="text-eyebrow uppercase" style={eyebrow}>
           AppleEcho Wrapped
         </motion.p>
@@ -82,13 +90,28 @@ export function EchoBegins({ data, time, reducedMotion: reduced }: SceneProps<Ec
             Synthetic data · every person and number here is fictional
           </motion.p>
         ) : null}
-        {data.coverageNote ? (
-          <p className="glass mt-3 rounded-full px-3 py-1 text-xs" data-tier="thin">
-            Numbers describe what is on this Mac, not everything that happened.
-          </p>
-        ) : null}
+        {/* One concise notice, never a wall of caveats; the rest is one tap away. */}
+        <motion.div className="pointer-events-auto mt-3 flex flex-wrap items-center justify-center gap-2" style={badge}>
+          {notice ? (
+            <p className="glass rounded-full px-3 py-1 text-xs" data-tier="thin" data-notice={notice.code}>
+              {notice.title}
+            </p>
+          ) : null}
+          <button type="button" className="glass chip" data-tier="thin" onClick={() => setAboutOpen(true)}>
+            <Info size={14} aria-hidden /> About this recap
+          </button>
+        </motion.div>
       </div>
       <motion.div aria-hidden className="absolute inset-0 bg-canvas-deep" style={{ opacity: veil }} />
+      <Dialog open={aboutOpen} onClose={() => setAboutOpen(false)} title="About this recap" container={portal} className="max-w-xl" scroll>
+        <CoverageDetails
+          sources={data.sources}
+          notices={data.notices}
+          completeness={data.completeness}
+          skipped={skipped}
+          isSynthetic={data.isSynthetic}
+        />
+      </Dialog>
     </div>
   )
 }

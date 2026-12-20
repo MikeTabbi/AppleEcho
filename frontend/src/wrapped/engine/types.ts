@@ -3,6 +3,8 @@ import type { ComponentType } from 'react'
 import type { ThemeId } from '../../design/themes/types'
 import type { MotionValue } from 'motion/react'
 
+import type { ContactDisplayMode, ContactLabel, ContactRef } from '../../privacy/contacts'
+
 /*
  * The Wrapped data contract: mirrors backend/src/appleecho/metrics/wrapped.py (GET /api/wrapped/{year}).
  * A metric that could not be computed is null, never zero or a guess.
@@ -39,21 +41,31 @@ export interface Comparison {
   phrase: string
 }
 
+export type Visibility =
+  | 'shown'
+  | 'name_unavailable'
+  | 'name_hidden'
+  | 'identity_hidden'
+  | 'excluded'
+  | 'unknown_caller'
+
+/** One ranked person. Fields a privacy rule or a missing source withholds are null. */
 export interface ContactDetail {
-  contact_id: number
+  contact_id: number | null
   rank: number
-  display_name: string
-  messages_sent: number
-  messages_received: number
+  display_name: string | null
+  visibility: Visibility
   messages_total: number
-  share_of_direct: number
-  facetime_calls: number
-  facetime_seconds: number
-  phone_calls: number
-  phone_seconds: number
-  days_in_touch: number
-  longest_streak_days: number
-  busiest_month: number
+  messages_sent: number | null
+  messages_received: number | null
+  share_of_direct: number | null
+  facetime_calls: number | null
+  facetime_seconds: number | null
+  phone_calls: number | null
+  phone_seconds: number | null
+  days_in_touch: number | null
+  longest_streak_days: number | null
+  busiest_month: number | null
 }
 
 export interface FaceTimeSummary {
@@ -69,8 +81,53 @@ export interface FaceTimeSummary {
     direction: 'incoming' | 'outgoing'
     contact_id: number | null
     contact_name: string | null
+    contact_visibility: Visibility
   }
   comparison: Comparison | null
+}
+
+export type DataCategory = 'messages' | 'facetime' | 'phone' | 'contacts' | 'message_content'
+export type SourceStatus =
+  | 'available'
+  | 'partial'
+  | 'unavailable'
+  | 'unsupported'
+  | 'permission_denied'
+  | 'disabled'
+  | 'error'
+  | 'not_implemented'
+export type PermissionState = 'not_required' | 'not_determined' | 'granted' | 'denied'
+export type Completeness = 'complete' | 'partial' | 'unknown'
+
+export interface SourceCoverage {
+  category: DataCategory
+  status: SourceStatus
+  reason: string
+  permission: PermissionState
+  completeness: Completeness
+  earliest_local: string | null
+  latest_local: string | null
+  record_count: number | null
+  has_records_in_year: boolean | null
+  supported_metrics: string[]
+  unsupported_metrics: string[]
+  known_missing: string[]
+}
+
+export interface CoverageNotice {
+  code: string
+  severity: 'info' | 'caution'
+  title: string
+  detail: string
+}
+
+export interface Streak {
+  contact_id: number | null
+  display_name: string | null
+  visibility: Visibility
+  days: number
+  start: string | null
+  end: string | null
 }
 
 export interface WrappedInput {
@@ -78,6 +135,8 @@ export interface WrappedInput {
   provenance: {
     source: 'synthetic' | 'apple-local'
     is_synthetic: boolean
+    mode: 'synthetic' | 'real'
+    generation: string | null
     fingerprint: string | null
     timezone: string
     years_available: number[]
@@ -90,25 +149,34 @@ export interface WrappedInput {
     longest_gap_days: number
     text_analytics_enabled: boolean
     note_required: boolean
+    year_in_progress: boolean
+    as_of_local_date: string | null
+    completeness: Completeness
+    sources: SourceCoverage[]
+    /** Metric group → the status of the source it needs. */
+    unavailable: Record<string, string>
+    notices: CoverageNotice[]
   }
   metrics: {
-    messages: { total: number; sent: number; received: number; by_service: Record<string, number> }
+    /** null when Messages is unavailable: a missing statistic is never zero. */
+    messages: { total: number; sent: number; received: number; by_service: Record<string, number> } | null
     facetime: FaceTimeSummary | null
     people: {
       direct_messages: number
       two_way_count: number
       top3_share: number
       top: ContactDetail[]
-    }
-    streak: { contact_id: number; display_name: string; days: number; start: string; end: string } | null
+    } | null
+    streak: Streak | null
     activity: {
       messages_by_hour: number[]
-      calls_by_hour: number[]
+      calls_by_hour: number[] | null
       by_hour: number[]
       peak_hour: number
       night_share: number
-    }
+    } | null
     double_text_share: number | null
+    text: { sent_with_text: number; median_sent_length: number | null; laughter_share: number | null } | null
     archetype: { winner: ArchetypeId | null; candidates: ArchetypeCandidate[] }
   }
 }
@@ -125,7 +193,12 @@ export type StoryId =
 
 export type StoryCategory = 'opening' | 'volume' | 'calls' | 'people' | 'identity' | 'summary'
 
-export type SkipReason = 'missing-metric' | 'below-threshold' | 'needs-text-consent' | 'user-hidden'
+export type SkipReason =
+  | 'missing-metric'
+  | 'below-threshold'
+  | 'needs-text-consent'
+  | 'source-unavailable'
+  | 'user-hidden'
 
 export type Eligibility<D> = { ok: true; data: D } | { ok: false; reason: SkipReason; detail: string }
 
@@ -145,6 +218,14 @@ export interface SceneProps<D> {
   year: number
 }
 
+/** What the plan gives every `eligible` call. */
+export interface PlanContext {
+  /** Label a person for this recap, honouring privacy rules and the display preference. */
+  contact: (ref: ContactRef) => ContactLabel
+  /** Labels for the same person in every display mode (export previews choose their own). */
+  contactInEveryMode: (ref: ContactRef) => Record<ContactDisplayMode, ContactLabel>
+}
+
 export interface InteractionSpec {
   id: string
   label: string
@@ -158,7 +239,9 @@ export interface StoryDefinition<D = unknown> {
   order: number
   /** Metric paths the scene needs, for the debug panel and docs. */
   requires: readonly string[]
-  eligible: (input: WrappedInput) => Eligibility<D>
+  /** Decides whether the scene plays and returns exactly the data it may show. People reach a
+   * scene only as labels made by `context.contact` (src/privacy/contacts.ts). */
+  eligible: (input: WrappedInput, context: PlanContext) => Eligibility<D>
   title: (data: D) => string
   narrative: (data: D) => string
   /** Screen-reader sentence with the real values. */

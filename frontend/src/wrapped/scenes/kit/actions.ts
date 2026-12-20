@@ -1,5 +1,7 @@
 import { createContext, use } from 'react'
 
+import type { StoryPlan } from '../../engine/types'
+
 /** Player commands a scene may offer as buttons (Begin, year choice, replay, export preview). */
 export interface PlayerActions {
   begin: () => void
@@ -10,6 +12,8 @@ export interface PlayerActions {
   /** The player root: dialogs render inside it so they stay visible in full screen. */
   portal: Element | null
   years: readonly number[]
+  /** Scenes the plan left out, and why (shown in "About this recap"). */
+  skipped: StoryPlan['skipped']
 }
 
 export const PlayerActionsContext = createContext<PlayerActions>({
@@ -20,6 +24,7 @@ export const PlayerActionsContext = createContext<PlayerActions>({
   openExportPreview: () => {},
   portal: null,
   years: [],
+  skipped: [],
 })
 
 export function usePlayerActions(): PlayerActions {

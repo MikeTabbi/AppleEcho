@@ -1,1 +1,1 @@
-"""HTTP routes. Every route is local-only and read-only in Phase 1."""
+"""HTTP routes. Local-only; every route except /api/health needs the session token."""

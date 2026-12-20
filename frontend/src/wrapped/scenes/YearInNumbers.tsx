@@ -12,6 +12,7 @@ import {
   formatHours,
   formatLocalDate,
 } from '../engine/format'
+import type { ContactDisplayMode, ContactLabel } from '../../privacy/contacts'
 import type { SceneProps } from '../engine/types'
 import { usePlayerActions } from './kit/actions'
 import { CountUp } from './kit/CountUp'
@@ -26,11 +27,21 @@ export interface YearInNumbersData {
   isSynthetic: boolean
   messages: { total: number; sent: number; received: number }
   facetime: { seconds: number; calls: number; longestSeconds: number } | null
-  topContact: { name: string; messages: number } | null
-  streak: { days: number; name: string; start: string; end: string } | null
-  peakHour: number
+  /** People arrive as labels (src/privacy/contacts.ts): `label` follows the user's display
+   * preference; `everyMode` lets the export preview choose its own, anonymous by default. */
+  topContact: { label: ContactLabel; everyMode: Record<ContactDisplayMode, ContactLabel>; messages: number } | null
+  streak: {
+    days: number
+    label: ContactLabel
+    everyMode: Record<ContactDisplayMode, ContactLabel>
+    start: string | null
+    end: string | null
+  } | null
+  peakHour: number | null
   archetype: string | null
 }
+
+type ExportPeople = 'none' | 'anonymous' | 'initials' | 'first'
 
 export const CLOSING_LINE = 'Every connection leaves an echo.'
 
@@ -93,22 +104,25 @@ export function YearInNumbers({ data, time, reducedMotion: reduced }: SceneProps
               <Line time={time} start={at()} reduced={reduced}>
                 <span className="summary-figure tabular">{formatCount(data.streak.days)} days</span>
                 <span className="summary-caption">
-                  your longest streak, with {data.streak.name}, from {formatLocalDate(data.streak.start)}
+                  your longest streak, with {data.streak.label.text}
+                  {data.streak.start ? `, from ${formatLocalDate(data.streak.start)}` : ''}
                 </span>
               </Line>
             ) : null}
             {data.topContact ? (
               <Line time={time} start={at()} reduced={reduced}>
-                <span className="summary-figure">{data.topContact.name}</span>
+                <span className="summary-figure">{data.topContact.label.text}</span>
                 <span className="summary-caption tabular">most messages exchanged · {formatCount(data.topContact.messages)}</span>
               </Line>
             ) : null}
-            <Line time={time} start={at()} reduced={reduced}>
-              <span className="summary-figure">{formatHour(data.peakHour)}</span>
-              <span className="summary-caption">
-                your busiest hour{data.archetype ? ` · ${data.archetype}` : ''}
-              </span>
-            </Line>
+            {data.peakHour !== null ? (
+              <Line time={time} start={at()} reduced={reduced}>
+                <span className="summary-figure">{formatHour(data.peakHour)}</span>
+                <span className="summary-caption">
+                  your busiest hour{data.archetype ? ` · ${data.archetype}` : ''}
+                </span>
+              </Line>
+            ) : null}
           </div>
         </div>
 
@@ -141,8 +155,9 @@ export function YearInNumbers({ data, time, reducedMotion: reduced }: SceneProps
  * images is Phase 6: nothing here writes a file or shares anything.
  */
 function ExportPreview({ data }: { data: YearInNumbersData }) {
-  const [names, setNames] = useState<'hidden' | 'shown'>('hidden')
-  const person = (name: string, letter: string) => (names === 'shown' ? name : `Contact ${letter}`)
+  // Sharing previews default to anonymous; "No people" leaves only aggregate numbers.
+  const [people, setPeople] = useState<ExportPeople>('anonymous')
+  const person = (everyMode: Record<ContactDisplayMode, ContactLabel>) => everyMode[people === 'none' ? 'anonymous' : people].text
   return (
     <div className="grid gap-6 sm:grid-cols-[auto_1fr]">
       <div className="export-card" aria-label="Preview of the vertical summary image">
@@ -158,12 +173,13 @@ function ExportPreview({ data }: { data: YearInNumbersData }) {
         ) : null}
         {data.streak ? (
           <p className="mt-1 text-sm tabular">
-            <span className="font-semibold">{formatCount(data.streak.days)} days</span> streak with {person(data.streak.name, 'A')}
+            <span className="font-semibold">{formatCount(data.streak.days)} days</span> streak
+            {people === 'none' ? '' : ` with ${person(data.streak.everyMode)}`}
           </p>
         ) : null}
-        {data.topContact ? (
-          <p className="mt-1 text-sm">
-            Most messages: <span className="font-semibold">{person(data.topContact.name, data.streak?.name === data.topContact.name ? 'A' : 'B')}</span>
+        {data.topContact && people !== 'none' ? (
+          <p className="mt-1 text-sm" data-export-person>
+            Most messages: <span className="font-semibold">{person(data.topContact.everyMode)}</span>
           </p>
         ) : null}
         {data.archetype ? <p className="mt-1 text-sm">{data.archetype}</p> : null}
@@ -177,19 +193,22 @@ function ExportPreview({ data }: { data: YearInNumbersData }) {
         </p>
         <p className="mt-4 font-semibold">Privacy defaults</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-muted">
-          <li>Names are replaced with “Contact A, B” unless you show them.</li>
+          <li>People appear as “Contact A, B” unless you choose otherwise. Anonymous letters match the rest of this recap.</li>
+          <li>People you hid in Privacy settings stay hidden in every option.</li>
           <li>Phone numbers, email addresses and message text are never included.</li>
           <li>Statistics are shown exactly as calculated.</li>
         </ul>
         <div className="mt-4">
           <SegmentedControl
-            label="Names in the image"
-            value={names}
+            label="People in the image"
+            value={people}
             options={[
-              { value: 'hidden', label: 'Hide names' },
-              { value: 'shown', label: 'Show names' },
+              { value: 'none', label: 'No people' },
+              { value: 'anonymous', label: 'Anonymous' },
+              { value: 'initials', label: 'Initials' },
+              { value: 'first', label: 'First names' },
             ]}
-            onChange={setNames}
+            onChange={setPeople}
           />
         </div>
       </div>

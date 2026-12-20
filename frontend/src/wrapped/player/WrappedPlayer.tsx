@@ -10,6 +10,7 @@ import { useEchoDesign } from '../../design/provider/context'
 import { themeList } from '../../design/themes/themes'
 import type { ThemeId } from '../../design/themes/types'
 import { layers } from '../../design/tokens/layers'
+import type { ContactDisplayMode } from '../../privacy/contacts'
 import { usePlayerClock, useVisibilityPause } from '../engine/clock'
 import { plan } from '../engine/plan'
 import { isIdle, type PlayerState } from '../engine/player'
@@ -31,7 +32,14 @@ interface WrappedPlayerProps {
   input: WrappedInput
   onSelectYear: (year: number) => void
   onExit: () => void
+  /** How visible people are written (src/privacy/contacts.ts). Default: full names. */
+  contactDisplay?: ContactDisplayMode
+  /** Single-key shortcuts (arrows, Page keys, Space, Home). Escape and Tab always work. */
+  shortcuts?: boolean
 }
+
+/** Elements that own the arrow keys and Space: shortcuts never act while one has focus. */
+const KEY_OWNERS = 'input, select, textarea, [contenteditable="true"], [role="radiogroup"], [role="slider"], [role="listbox"], [role="menu"], fieldset'
 
 interface Structure {
   status: PlayerState['status']
@@ -89,13 +97,13 @@ function SceneHost({ scene, store, reducedMotion, year }: { scene: PlannedScene;
  * The full-screen Wrapped presentation (docs/WRAPPED_ARCHITECTURE.md, "Player"). Owns the store,
  * the clock, the persistent echo stage and the glass controls. Scenes only present.
  */
-export function WrappedPlayer({ input, onSelectYear, onExit }: WrappedPlayerProps) {
+export function WrappedPlayer({ input, onSelectYear, onExit, contactDisplay = 'full', shortcuts = true }: WrappedPlayerProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const { setThemeOverride, accessibility } = useEchoDesign()
   const [themeChoice, setThemeChoice] = useState<ThemeId | 'story'>('story')
   const storyPlan = useMemo(
-    () => plan(input, PROTOTYPE_STORY, { themeOverride: themeChoice === 'story' ? null : themeChoice }),
-    [input, themeChoice],
+    () => plan(input, PROTOTYPE_STORY, { themeOverride: themeChoice === 'story' ? null : themeChoice, contactDisplay }),
+    [input, themeChoice, contactDisplay],
   )
   const [store] = useState(() => createPlayerStore(storyPlan.scenes.map((s) => s.duration)))
   const structure = usePlayerSelector(store, selectStructure, sameStructure)
@@ -182,24 +190,29 @@ export function WrappedPlayer({ input, onSelectYear, onExit }: WrappedPlayerProp
   }, [fullscreen, onExit])
   useSwipeNavigation(rootRef, next, prev)
 
-  // Keyboard: arrows and Page keys move, Space pauses, Home restarts, Escape leaves.
+  // Keyboard: arrows and Page keys move, Space pauses, Home restarts (all switchable off in
+  // Data & privacy); Escape leaves. A key never acts while a control that uses it has focus.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
       // An open dialog owns the keyboard (Escape closes it; arrows must not change the scene behind it).
       if (target?.closest('[role="dialog"]')) return
-      const interactive = target?.closest('button, input, select, textarea, a, [role="dialog"]')
+      if (event.key === 'Escape') {
+        if (document.fullscreenElement) return // the browser leaves full screen first
+        exit()
+        return
+      }
+      if (!shortcuts || target?.closest(KEY_OWNERS)) return
+      const interactive = target?.closest('button, a, summary')
       switch (event.key) {
         case 'ArrowRight':
         case 'PageDown':
-          if (target?.closest('[role="radiogroup"], fieldset')) return
           event.preventDefault()
           next()
           break
         case 'ArrowLeft':
         case 'PageUp':
-          if (target?.closest('[role="radiogroup"], fieldset')) return
           event.preventDefault()
           prev()
           break
@@ -212,15 +225,11 @@ export function WrappedPlayer({ input, onSelectYear, onExit }: WrappedPlayerProp
           event.preventDefault()
           store.dispatch({ type: 'GOTO', index: 0 })
           break
-        case 'Escape':
-          if (document.fullscreenElement) return // the browser leaves full screen first
-          exit()
-          break
       }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [store, next, prev, exit])
+  }, [store, next, prev, exit, shortcuts])
 
   // Keep keyboard focus inside the player when the focused control left with its scene.
   useEffect(() => {
@@ -244,8 +253,9 @@ export function WrappedPlayer({ input, onSelectYear, onExit }: WrappedPlayerProp
       openExportPreview: () => {},
       portal,
       years: input.provenance.years_available,
+      skipped: storyPlan.skipped,
     }),
-    [store, exit, onSelectYear, portal, input.provenance.years_available],
+    [store, exit, onSelectYear, portal, input.provenance.years_available, storyPlan.skipped],
   )
 
   const [renderer, setRenderer] = useState<RendererChoice | null>(null)
@@ -309,11 +319,10 @@ export function WrappedPlayer({ input, onSelectYear, onExit }: WrappedPlayerProp
                 <div className="flex items-center gap-2.5">
                   <EchoMark size={26} />
                   <span className="type-display tabular text-base">{input.year}</span>
-                  {input.provenance.is_synthetic ? (
-                    <span className="glass hidden rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold sm:inline" data-tier="thin">
-                      Synthetic
-                    </span>
-                  ) : null}
+                  {/* The data mode is always on screen, at every width. */}
+                  <span className="glass rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold" data-tier="thin" data-mode={input.provenance.mode}>
+                    {input.provenance.is_synthetic ? 'Synthetic' : 'From this Mac'}
+                  </span>
                 </div>
                 <div className={`min-w-0 flex-1 transition-opacity ${ready ? 'pointer-events-none opacity-0' : 'opacity-100'}`} aria-hidden={ready}>
                   <Progress scenes={storyPlan.scenes} index={structure.index} time={store.time} onSelect={(index) => store.dispatch({ type: 'GOTO', index })} />

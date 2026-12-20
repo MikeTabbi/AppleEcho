@@ -92,6 +92,13 @@ If a metric cannot be computed exactly from the available data, it is **absent**
 
 If the first event is after 31 January, the last is before 1 December, or a gap exceeds 30 days, Wrapped shows a coverage note on the opening and summary scenes. **Numbers describe what is on this Mac, not everything that ever happened.**
 
+**Phase 2.5 additions** ([DATA_COVERAGE.md](DATA_COVERAGE.md)):
+- `coverage.sources[]` reports, per category: status, reason, permission, completeness (`complete`, `partial` or `unknown`), observed earliest and latest record, record count, supported and unsupported metric groups, and known-missing facts.
+- `coverage.unavailable` maps each metric group whose source is unusable to that source's status. **Those metrics are `null`, never 0**, and the scenes that need them are skipped with a stated reason.
+- Completeness is separate from the observed range. Synthetic data is `complete`. Real data is `unknown` unless proven, and then the notice "Full-year coverage is unverified." appears.
+- Contact privacy rules change the inputs: `exclude_all` removes a person's interactions from every aggregate (including totals and personality rules), and `exclude_individual` removes them from rankings, streaks and the longest call only ([CONTACT_PRIVACY.md](CONTACT_PRIVACY.md)).
+- Text metrics (`expression.*`) need both Messages and current message-content consent. Without it they are `null` and the gallery's "Why it won" table shows "Needs text analytics".
+
 ## Comparisons
 
 Plain-language comparisons ("about 6.5 days of nonstop calls") make big numbers feel real. Rules:

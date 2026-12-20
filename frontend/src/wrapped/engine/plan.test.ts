@@ -66,7 +66,7 @@ describe('story engine plan()', () => {
 
   it('skips the inner circle with fewer than three two-way contacts', () => {
     const input = withMetrics(synthetic2026, (i) => {
-      i.metrics.people.top = i.metrics.people.top.slice(0, 2)
+      if (i.metrics.people) i.metrics.people.top = i.metrics.people.top.slice(0, 2)
     })
     expect(plan(input, PROTOTYPE_STORY).skipped.map((s) => s.id)).toEqual(['inner-circle'])
   })

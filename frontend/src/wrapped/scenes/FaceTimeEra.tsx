@@ -12,6 +12,7 @@ import {
   formatLocalTime,
   formatPercent,
 } from '../engine/format'
+import type { ContactLabel } from '../../privacy/contacts'
 import type { FaceTimeSummary, SceneProps } from '../engine/types'
 import { clockLayout } from '../stage/rings'
 import { spiralTurns } from './facetimeMath'
@@ -21,7 +22,8 @@ import { useInteractionPause } from './kit/interaction'
 import { RevealText } from './kit/RevealText'
 import { beat, curves, useReveal } from './kit/timeline'
 
-export type FaceTimeData = FaceTimeSummary
+/** The longest call's person arrives as a label from the contact privacy layer, never a raw name. */
+export type FaceTimeData = FaceTimeSummary & { longestWith: ContactLabel }
 
 const SWEEP_START = 1.3
 const SWEEP_LENGTH = 4.6
@@ -213,7 +215,7 @@ export function FaceTimeEra({ data, time, reducedMotion: reduced }: SceneProps<F
                   {revealed ? (
                     <p className="mt-3 text-sm">
                       {formatLocalDate(longest.started_local)} at {formatLocalTime(longest.started_local)}
-                      {longest.contact_name ? `, with ${longest.contact_name}` : ', with an unknown caller'}.
+                      {`, with ${data.longestWith.text}`}.
                     </p>
                   ) : (
                     <button type="button" className="glass chip mt-3" data-tier="thin" onClick={() => setRevealed(true)}>

@@ -1,7 +1,13 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { join, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
+
+import { sessionBootstrap } from './build/sessionBootstrap.ts'
+
+/** Where the API publishes its per-launch token (backend/src/appleecho/config.py). */
+const RUNTIME_DIR = process.env.APPLEECHO_RUNTIME_DIR ?? resolve(process.cwd(), '..', '.run')
 
 /**
  * Production Content-Security-Policy. The built app may only talk to its own origin: no CDNs,
@@ -35,18 +41,28 @@ function contentSecurityPolicy(): Plugin {
 
 // AppleEcho runs entirely on this Mac: the dev server listens on loopback only and proxies /api
 // to the local FastAPI backend, so the browser never makes a cross-origin request.
+// CORS is off on both servers (Vite's default would let other localhost origins read responses,
+// including the document that carries the session token). Vite's default `allowedHosts` check
+// stays on, which refuses DNS-rebinding requests (docs/SECURITY.md).
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    contentSecurityPolicy(),
+    sessionBootstrap({ tokenFile: join(RUNTIME_DIR, 'session.json'), uid: process.getuid?.() }),
+  ],
   server: {
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    cors: false,
     proxy: { '/api': 'http://127.0.0.1:8787' },
   },
   preview: {
     host: '127.0.0.1',
     port: 4173,
     strictPort: true,
+    cors: false,
     proxy: { '/api': 'http://127.0.0.1:8787' },
   },
   build: { sourcemap: true },

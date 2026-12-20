@@ -1,6 +1,6 @@
 # Architecture
 
-Status: describes the system as built in Phase 1. Sections marked *Planned* are designs for later phases and will be revised as they are validated.
+Status: describes the system as built through Phase 2.5 (2026-12-19). Sections marked *Planned* are designs for later phases and will be revised as they are validated.
 
 ## At a glance
 
@@ -40,6 +40,8 @@ Two processes, one machine. The UI talks to the backend only through `/api`, and
 | `APPLEECHO_PORT` | `8787` | Bind port. |
 | `APPLEECHO_DATASET` | `data/synthetic/appleecho-synthetic.db` | Store to serve; checked by the privacy guard. |
 | `APPLEECHO_RELOAD` | off | Auto-reload for development. |
+| `APPLEECHO_RUNTIME_DIR` | `.run/` | Where the API publishes the per-launch session token for the UI server (0700/0600). Also read by `vite.config.ts`. |
+| `APPLEECHO_STATE_DIR` | `data/state/` | Where consent, data mode and contact rules persist (0700/0600). |
 
 ## Backend (`backend/`)
 
@@ -54,7 +56,15 @@ Python 3.14 managed by uv (`pyproject.toml`, `uv.lock`), src layout, package `ap
 | `api/dataset.py` | `GET /api/dataset` returns provenance and counts (`DatasetInfo`), or 503 with "run `make synth`" if there is no dataset. |
 | `privacy/guards.py` | `ensure_not_protected(path)`: refuses Apple's data locations, checked lexically (case- and Unicode-insensitive) and again after resolving symlinks. |
 | `store/` | The normalized schema (`schema.sql`, version 1), `open_store(path, read_only=True)` (SQLite `mode=ro` URI, foreign keys on), and the `DatasetInfo` reader. |
-| `synthetic/` | Deterministic generator, fictional fixtures, an atomic writer (`.partial` then `os.replace`), and the CLI (`python -m appleecho.synthetic`). |
+| `synthetic/` | Deterministic generator, fictional fixtures, an atomic writer (`.partial` then `os.replace`), and the CLI (`python -m appleecho.synthetic`). `personas.py` builds the eight personality-gallery personas, and `export_fixtures.py` writes the frontend fixtures. |
+| `security/` (2.5) | `SessionToken` (per-launch, constant-time), token file publish and withdraw, `RequestGuard` (origin, fetch metadata, token, JSON writes, headers), `SafeErrors`. See [SECURITY.md](SECURITY.md). |
+| `providers/` (2.5) | The `DataProvider` contract, `SyntheticDataProvider`, Apple placeholders, and the `REAL_DATA_EXTRACTION_ENABLED` gate. See [DATA_ACCESS.md](DATA_ACCESS.md). |
+| `consent/` (2.5) | `PersistedState` (mode, consent, simulation, preview, contact rules), the private atomic `StateStore`, and versioned source explanations. |
+| `service.py` (2.5) | `DataService`: resolves state and probes into source states, at most one provider, and a generation key. Owns the result cache. |
+| `dbaccess/` (2.5) | Safe read-only SQLite for databases AppleEcho did not create, plus backup-API snapshots. See [DATABASE_ACCESS.md](DATABASE_ACCESS.md). |
+| `diagnostics/` (2.5) | Log redaction, safe tracebacks, allowlisted and bucketed diagnostics. |
+| `metrics/` | Wrapped metrics (`wrapped.py`), coverage (`coverage.py`), text helpers. Payloads are null-safe and rule-aware. |
+| `api/` | `health`, `dataset`, `wrapped`, `data` (status, sources, mode, consent, simulation, preview, onboarding, clear), and `privacy` (contact rules), with shared deps and errors. |
 
 ### The normalized store
 
@@ -75,8 +85,13 @@ React 19, TypeScript 6 (strict, `noUncheckedIndexedAccess`), Vite 8, Tailwind CS
 | Path | Responsibility |
 |---|---|
 | `src/design/` | Echo Design (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)): themes, legibility model, colour maths, type and layer tokens, motion tokens, materials (`GlassSurface`, `GlassButton`, `SegmentedControl`), the `EchoMark` motif, ambient background, and `EchoDesignProvider`. |
-| `src/features/design-lab/` | The Phase 1 screen: a review surface for every token and component, with live contrast ratios and data provenance. |
-| `src/lib/` | `fetchDataset` (typed, with `ApiError`) and the `useDataset` hook. |
+| `src/features/design-lab/` | The Phase 1 screen: a review surface for every token and component, with live contrast ratios and data provenance. Phase 2.5 added the personality gallery (all eight environments on dedicated synthetic personas). Lazy-loaded. |
+| `src/lib/` | The typed API client (`api.ts`: Bearer header, `credentials: 'omit'`, `ApiError` with `sessionExpired`), `session.ts` (reads the bootstrapped token once and keeps it in memory), and `useDataset`. |
+| `src/data/` (2.5) | `DataStatusProvider` (mode, sources, generation), `DataModeBadge`, coverage text and `CoverageDetails`. |
+| `src/features/settings/` (2.5) | Data & privacy (`#/settings`) and the simulated onboarding (`#/onboarding`), both lazy-loaded. |
+| `src/privacy/contacts.ts` (2.5) | `displayContact`: the single place a person becomes text ([CONTACT_PRIVACY.md](CONTACT_PRIVACY.md)). |
+| `src/preferences/` (2.5) | Non-data preferences: contact display mode and single-key shortcuts. |
+| `build/sessionBootstrap.ts` (2.5) | Vite plugin that injects the session token into the HTML document for top-level navigations only. |
 | `src/wrapped/`, `src/three/`, `src/effects/`, `src/audio/`, `src/export/` | Folders for Phase 2 and later, each with a README describing its contract. |
 | `src/styles/index.css` | Tailwind entry: registered `@property` colours, static `@theme` tokens, mappings from colour utilities to runtime variables, and component classes. |
 
@@ -94,13 +109,17 @@ React 19, TypeScript 6 (strict, `noUncheckedIndexedAccess`), Vite 8, Tailwind CS
 | Code accidentally opens Apple's live databases | `ensure_not_protected` on every path the app opens: the dataset, the writer and the store. Tests use a fake protected root, never the real one. |
 | Writing to data we did not create | Read-only SQLite connections (`mode=ro`); the synthetic writer refuses to overwrite without `--force`. |
 | Communication data committed to Git | `.gitignore` plus the pre-commit hook `scripts/privacy_check.py`, which blocks data paths and patterns, any SQLite file by header, and files over 5 MB. |
-| Other local programs querying the API (Phase 3+) | *Planned:* a per-launch random token required on every data endpoint before real data is served. See [PRIVACY.md](PRIVACY.md). |
+| A website calls the API cross-origin | `RequestGuard`: origin allowlist (403), `Sec-Fetch-Site: cross-site` refused, JSON-only writes; no CORS headers (Phase 2.5). |
+| Other local programs querying the API | A per-launch token on every `/api` route except `/api/health`, bootstrapped through the HTML document (Phase 2.5, [SECURITY.md](SECURITY.md)). Same-user malware is out of scope. |
+| Synthetic data shown as real, or the other way round | Providers refuse stores labelled with the other mode. Real mode never falls back to synthetic. Results are keyed by generation ([DATA_ACCESS.md](DATA_ACCESS.md)). |
 
 ## Apple data access (Planned, Phase 3: needs authorization)
 
 Nothing in this section has been executed. **No Apple data location has been opened, listed or inspected.** The points below are a plan and hypotheses drawn from public knowledge of macOS. Phase 3 must validate each one on the owner's Mac, and only after the owner authorizes access.
 
 **Sources.** Messages: `~/Library/Messages/chat.db` (SQLite in WAL mode, with `-wal` and `-shm` companion files). Calls: `~/Library/Application Support/CallHistoryDB/CallHistory.storedata` (a Core Data SQLite store). Contacts: the Contacts framework (`CNContactStore`) with the user's permission, rather than reading the AddressBook database files.
+
+**Phase 2.5 update.** The snapshot step is now designed around SQLite's online backup API from a read-only connection (`dbaccess.snapshot`). That gives a transactionally consistent copy, including committed WAL content, rather than copying the three files separately. The steps below remain the outline. See [DATABASE_ACCESS.md](DATABASE_ACCESS.md) and [PHASE_3_PLAN.md](PHASE_3_PLAN.md).
 
 **Snapshot procedure (proposed).**
 1. Copy the database and its `-wal` and `-shm` files together into a private folder outside the repository (`~/Library/Application Support/AppleEcho/snapshots/<timestamp>/`, mode 0700).
