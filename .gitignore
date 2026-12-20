@@ -29,6 +29,11 @@ data/*
 exports/
 snapshots/
 
+# Per-launch runtime files: the API session token (docs/SECURITY.md). Never commit.
+.run/
+# Local visual-review artifacts (synthetic-data screenshots and measurements only)
+.review/
+
 # Project-local toolchain and dependencies (rebuilt by `make setup`)
 .tools/
 backend/.venv/

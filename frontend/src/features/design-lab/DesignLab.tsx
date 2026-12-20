@@ -7,7 +7,8 @@ import { AccessibilityPanel } from './AccessibilityPanel'
 import { MaterialsShowcase } from './MaterialsShowcase'
 import { MotionShowcase } from './MotionShowcase'
 import { PaletteShowcase } from './PaletteShowcase'
-import { ProvenanceBadge } from './ProvenanceBadge'
+import { PersonalityGallery } from './personalities/PersonalityGallery'
+import { DataModeBadge } from '../../data/DataModeBadge'
 import { ThemePicker } from './ThemePicker'
 import { TypeSpecimen } from './TypeSpecimen'
 
@@ -32,13 +33,14 @@ export function DesignLab() {
             <span aria-hidden className="hidden h-4 w-px bg-ink/20 sm:block" />
             <span className="hidden text-eyebrow uppercase sm:block">Echo Design</span>
           </div>
-          <ProvenanceBadge />
+          <DataModeBadge />
         </GlassSurface>
       </header>
 
       <main id="main" className="mx-auto max-w-6xl px-6">
         <Hero />
         <ThemePicker />
+        <PersonalityGallery />
         <TypeSpecimen />
         <MaterialsShowcase />
         <MotionShowcase />

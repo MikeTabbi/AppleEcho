@@ -19,5 +19,9 @@ export default defineConfig([
       ecmaVersion: 2023,
       globals: globals.browser,
     },
+    rules: {
+      // Communication data must never reach the browser console (docs/PRIVACY.md). Nothing logs today.
+      'no-console': 'error',
+    },
   },
 ])

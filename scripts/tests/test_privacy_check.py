@@ -45,6 +45,8 @@ def stage(repo: Path, path: str, content: bytes) -> None:
         ("exports/recap.png", b"\x89PNG"),
         ("notes/innocent.txt", SQLITE),  # a database hiding behind a harmless name
         (".env", b"TOKEN=x"),
+        (".run/session.json", b'{"token": "x"}'),  # the per-launch API token
+        (".review/personality.png", b"\x89PNG"),
     ],
 )
 def test_staged_private_data_is_blocked(repo: Path, path: str, content: bytes) -> None:
@@ -82,6 +84,8 @@ def test_large_files_are_blocked() -> None:
         "backend/.venv/bin/python",
         "frontend/node_modules/react/index.js",
         ".tools/node/bin/node",
+        ".run/session.json",
+        ".review/screens/overview.png",
     ],
 )
 def test_gitignore_covers_private_and_generated_paths(path: str) -> None:

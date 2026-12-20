@@ -1,13 +1,16 @@
 import { motion } from 'motion/react'
-import { ArrowRight, Palette } from 'lucide-react'
+import { ArrowRight, Palette, ShieldCheck } from 'lucide-react'
+import { useEffect } from 'react'
 
 import { GlassButton } from '../../design/materials/GlassButton'
 import { GlassSurface } from '../../design/materials/GlassSurface'
 import { EchoMark } from '../../design/motif/EchoMark'
 import { rise, stagger } from '../../design/motion/variants'
+import { rememberFocus, restoreFocus } from '../../app/focusReturn'
 import { navigate } from '../../app/route'
+import { useDataStatus } from '../../data/status'
 import { useDataset } from '../../lib/useDataset'
-import { ProvenanceBadge } from '../design-lab/ProvenanceBadge'
+import { DataModeBadge } from '../../data/DataModeBadge'
 
 /**
  * The app's front door until the Analytics dashboard exists (Phase 5): launch Wrapped for a year,
@@ -15,8 +18,18 @@ import { ProvenanceBadge } from '../design-lab/ProvenanceBadge'
  */
 export function Overview() {
   const dataset = useDataset()
+  const { state } = useDataStatus()
+  const needsOnboarding = state.status === 'ready' && !state.data.onboarding_completed
   const years = dataset.status === 'ready' ? dataset.data.years : []
   const latest = years.at(-1)
+  const open = (year: number) => {
+    rememberFocus(`wrapped-${year}`)
+    navigate({ name: 'wrapped', year })
+  }
+  // Coming back from Wrapped: focus returns to the button that opened it.
+  useEffect(() => {
+    if (years.length) restoreFocus()
+  }, [years.length])
 
   return (
     <div className="relative z-10 flex min-h-dvh flex-col">
@@ -25,7 +38,7 @@ export function Overview() {
           <EchoMark size={30} animated />
           <span className="type-display text-lg">AppleEcho</span>
         </div>
-        <ProvenanceBadge />
+        <DataModeBadge />
       </header>
 
       <motion.main
@@ -50,7 +63,7 @@ export function Overview() {
         </motion.p>
         <motion.div variants={rise} className="mt-10 flex flex-wrap items-center justify-center gap-3">
           {latest ? (
-            <GlassButton variant="primary" size="lg" icon={<ArrowRight size={18} />} onClick={() => navigate({ name: 'wrapped', year: latest })}>
+            <GlassButton variant="primary" size="lg" icon={<ArrowRight size={18} />} data-focus-key={`wrapped-${latest}`} onClick={() => open(latest)}>
               Play Wrapped {latest}
             </GlassButton>
           ) : (
@@ -61,14 +74,21 @@ export function Overview() {
           {years
             .filter((y) => y !== latest)
             .map((y) => (
-              <GlassButton key={y} onClick={() => navigate({ name: 'wrapped', year: y })}>
+              <GlassButton key={y} data-focus-key={`wrapped-${y}`} onClick={() => open(y)}>
                 <span className="tabular">{y}</span>
               </GlassButton>
             ))}
         </motion.div>
         {dataset.status === 'error' ? (
-          <motion.p variants={rise} className="glass mt-6 rounded-2xl px-4 py-2 text-sm" data-tier="thin">
-            Start the local API with <code>make dev</code>, then reload.
+          <motion.p variants={rise} className="glass mt-6 max-w-lg rounded-2xl px-4 py-2 text-sm" data-tier="thin" role="status">
+            {state.status === 'ready' ? `${dataset.message}.` : 'Start the local API with `make dev`, then reload.'}
+          </motion.p>
+        ) : null}
+        {needsOnboarding ? (
+          <motion.p variants={rise} className="mt-6 text-sm">
+            <a href="#/onboarding" className="glass inline-flex items-center gap-2 rounded-full px-4 py-2 font-semibold" data-tier="thin">
+              <ShieldCheck size={16} aria-hidden /> Set up data access (simulated)
+            </a>
           </motion.p>
         ) : null}
       </motion.main>
@@ -76,9 +96,14 @@ export function Overview() {
       <footer className="mx-auto w-full max-w-6xl px-6 pb-8">
         <GlassSurface tier="thin" className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p>AppleEcho is an independent project, not affiliated with Apple Inc.</p>
-          <a href="#/design-lab" className="inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
-            <Palette size={16} aria-hidden /> Design Lab
-          </a>
+          <span className="flex flex-wrap gap-4">
+            <a href="#/settings" className="inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+              <ShieldCheck size={16} aria-hidden /> Data &amp; privacy
+            </a>
+            <a href="#/design-lab" className="inline-flex items-center gap-2 font-semibold underline-offset-4 hover:underline">
+              <Palette size={16} aria-hidden /> Design Lab
+            </a>
+          </span>
         </GlassSurface>
       </footer>
     </div>

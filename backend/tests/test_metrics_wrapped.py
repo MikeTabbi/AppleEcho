@@ -352,15 +352,16 @@ def test_empty_year_is_reported_as_missing(tiny: sqlite3.Connection) -> None:
 
 
 @pytest.mark.parametrize("year", YEARS)
-def test_frontend_fixtures_match_the_metric_functions(
-    year: int, wrapped: dict[int, WrappedInput]
-) -> None:
-    """The frontend's tests use saved API output; it must equal what the backend computes now."""
+def test_frontend_fixtures_match_the_metric_functions(year: int, dataset_path: Path) -> None:
+    """The frontend's tests use saved API output; it must equal what the backend computes now.
+
+    Regenerate with ``uv run python -m appleecho.synthetic.export_fixtures``.
+    """
     import json
 
-    fixture = (
-        Path(__file__).resolve().parents[2]
-        / "frontend/src/wrapped/test"
-        / f"wrapped-{year}.synthetic.json"
-    )
-    assert json.loads(fixture.read_text()) == wrapped[year].model_dump(mode="json")
+    from appleecho.synthetic.export_fixtures import FIXTURE_SCOPE, WRAPPED_DIR
+
+    with open_store(dataset_path) as conn:
+        expected = compute_wrapped(conn, year, FIXTURE_SCOPE).model_dump(mode="json")
+    fixture = WRAPPED_DIR / f"wrapped-{year}.synthetic.json"
+    assert json.loads(fixture.read_text()) == expected

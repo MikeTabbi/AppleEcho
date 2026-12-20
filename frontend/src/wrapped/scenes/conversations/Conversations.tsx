@@ -141,7 +141,7 @@ export function Conversations({ data, time, reducedMotion: reduced, seed }: Scen
       </div>
 
       <div className="relative flex h-full flex-col items-center justify-center px-6 text-center">
-        <motion.p className="text-eyebrow absolute top-[13vh] uppercase" style={eyebrow}>
+        <motion.p className="text-eyebrow absolute top-[13cqh] uppercase" style={eyebrow}>
           A year of conversations
         </motion.p>
         <motion.div style={number} className="flex flex-col items-center">

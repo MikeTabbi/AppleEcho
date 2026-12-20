@@ -2,48 +2,33 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { DataStatusProvider } from '../../data/DataStatusProvider'
 import { EchoDesignProvider } from '../../design/provider/EchoDesignProvider'
-import type { DatasetInfo } from '../../lib/api'
+import { datasetFixture, installSession, routeFetch, statusFixture } from '../../test/api'
 import { DesignLab } from './DesignLab'
-
-const dataset: DatasetInfo = {
-  source: 'synthetic',
-  is_synthetic: true,
-  schema_version: 1,
-  generator: 'appleecho.synthetic',
-  generator_version: '1',
-  seed: 2026,
-  fingerprint: '0123456789abcdef',
-  timezone: 'America/New_York',
-  years: [2025, 2026],
-  first_event_local: '2025-01-01T00:04:10-05:00',
-  last_event_local: '2026-12-31T23:40:00-05:00',
-  counts: { contacts: 32, conversations: 37, group_conversations: 5, messages: 32356, calls: 1934 },
-}
-
-function respondWith(body: string, status: number) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status })))
-}
 
 const renderLab = () =>
   render(
     <EchoDesignProvider>
-      <DesignLab />
+      <DataStatusProvider>
+        <DesignLab />
+      </DataStatusProvider>
     </EchoDesignProvider>,
   )
 
 describe('Design Lab', () => {
   it('labels synthetic numbers as synthetic', async () => {
-    respondWith(JSON.stringify(dataset), 200)
+    installSession()
+    routeFetch({ '/api/data/status': { body: statusFixture() }, '/api/dataset': { body: datasetFixture } })
     renderLab()
-    const badge = await screen.findByText('Synthetic data')
-    const pill = badge.closest('[role="status"]')
-    expect(pill).toHaveTextContent(`${new Intl.NumberFormat().format(32356)} messages`)
+    const pill = (await screen.findByText('Synthetic data')).closest('a')
+    await vi.waitFor(() => expect(pill).toHaveTextContent('32,356 messages'))
     expect(pill).toHaveTextContent('2025–2026')
   })
 
   it('says plainly when the local API is offline', async () => {
-    respondWith('proxy error', 502)
+    installSession()
+    routeFetch({ '/api/data/status': { status: 502, body: 'proxy error' } })
     renderLab()
     expect(await screen.findByText('Local API offline')).toBeInTheDocument()
   })

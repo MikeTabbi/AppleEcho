@@ -8,10 +8,12 @@ It runs entirely on your Mac. Nothing is uploaded, there are no accounts, and th
 
 ## Status
 
-**Phase 1, the foundation, is complete and awaiting review.** What exists today:
+**Phase 2.5, real-data readiness, is complete and awaiting the owner's review.** What exists today:
 
-- a local API (FastAPI, loopback only) serving a deterministic **synthetic** dataset of fictional people, numbers and conversations;
+- a local API (FastAPI, loopback only, per-launch token) serving a deterministic **synthetic** dataset of fictional people, numbers and conversations;
 - **Echo Design**, the design system: six themes, glass materials, cinematic type, motion tokens, the echo motif, and accessibility modes, all reviewable in the Design Lab;
+- the **Wrapped prototype**: six interactive scenes on synthetic data, and a personality gallery for all eight archetypes;
+- **real-data readiness**: data providers with a closed Phase 3 gate, per-source consent (message content off by default), simulated macOS permissions, a data-coverage model, contact privacy controls, and safe SQLite access, all exercised on synthetic data only;
 - tests, linting, a privacy guard for commits, and the project documentation.
 
 No real communication data has been read. Reading Apple's databases is Phase 3, and it starts only with the owner's explicit authorization. See [ROADMAP.md](ROADMAP.md).
@@ -25,7 +27,7 @@ make setup   # toolchain, dependencies, git hooks, synthetic dataset
 make dev     # API on 127.0.0.1:8787 and UI on 127.0.0.1:5173 (Ctrl-C stops both)
 ```
 
-Then open http://127.0.0.1:5173 to see the Design Lab.
+Then open http://127.0.0.1:5173 for the overview. From there: Wrapped (`#/wrapped/2026`), Data & privacy (`#/settings`), the simulated onboarding (`#/onboarding`) and the Design Lab (`#/design-lab`). The page receives its per-launch API token from the dev server. After restarting `make dev`, reload open pages.
 
 | Command | |
 |---|---|
@@ -39,7 +41,7 @@ To run `npm`, `node` or `uv` by hand, first run `source scripts/env.sh` in your 
 
 ## Privacy in one paragraph
 
-AppleEcho will read Apple's local databases only with your permission, only from private read-only copies, and never write to the originals. The local API listens only on 127.0.0.1 and rejects requests addressed to any other host name. The UI loads nothing from the internet. Shared images hide names, numbers, email addresses and message text by default, and nothing is ever posted automatically. A pre-commit hook refuses to commit anything that looks like communication data, including any SQLite file. Details: [docs/PRIVACY.md](docs/PRIVACY.md).
+AppleEcho will read Apple's local databases only with your permission, only from private read-only copies, and never write to the originals. The local API listens only on 127.0.0.1, rejects requests addressed to any other host name or sent from other websites, and requires a token created fresh at each launch. You choose each source separately, and message text stays off unless you turn it on. The UI loads nothing from the internet. Shared images hide names, numbers, email addresses and message text by default, and nothing is ever posted automatically. A pre-commit hook refuses to commit anything that looks like communication data, including any SQLite file. Details: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Documentation
 
@@ -48,7 +50,15 @@ AppleEcho will read Apple's local databases only with your permission, only from
 | [ROADMAP.md](ROADMAP.md) | The eight phases, their exit criteria and approval gates |
 | [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Vision, the two experiences, principles |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design, security model, Apple data plan, packaging |
-| [docs/PRIVACY.md](docs/PRIVACY.md) | Data handling, controls, threat model |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | Data handling, controls, rules for development |
+| [docs/SECURITY.md](docs/SECURITY.md) | Local API authentication, token bootstrap, threat model |
+| [docs/DATA_ACCESS.md](docs/DATA_ACCESS.md) | Providers, data modes, source states, consent, simulated permissions |
+| [docs/DATABASE_ACCESS.md](docs/DATABASE_ACCESS.md) | Safe read-only SQLite access and snapshots |
+| [docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md) | Coverage, completeness and notices |
+| [docs/CONTACT_PRIVACY.md](docs/CONTACT_PRIVACY.md) | Display modes and per-person privacy rules |
+| [docs/DATA_SCHEMA.md](docs/DATA_SCHEMA.md) | The normalized store, API payloads and saved state |
+| [docs/REAL_DATA_TESTING.md](docs/REAL_DATA_TESTING.md) | Rules for testing with real data safely (from Phase 3) |
+| [docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md) | The plan for Apple data extraction (not started) |
 | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) | Echo Design: themes, glass, type, motif, legibility |
 | [docs/MOTION_DESIGN.md](docs/MOTION_DESIGN.md) | Motion tokens, patterns, library ownership |
 | [docs/WRAPPED_STORYBOARD.md](docs/WRAPPED_STORYBOARD.md) | The 13 scenes and the Phase 2 prototype |

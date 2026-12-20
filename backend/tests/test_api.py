@@ -10,8 +10,11 @@ from appleecho.server import NonLoopbackHostError, ensure_loopback
 from appleecho.synthetic import SyntheticDataset
 
 
-def client_for(dataset_path: Path, host: str = "127.0.0.1") -> TestClient:
-    return TestClient(create_app(Settings(dataset_path=dataset_path)), base_url=f"http://{host}")
+def client_for(dataset_path: Path, host: str = "127.0.0.1", *, auth: bool = True) -> TestClient:
+    """A client for a fresh app. ``auth`` sends this launch's session token, as the UI does."""
+    app = create_app(Settings(dataset_path=dataset_path))
+    headers = {"Authorization": f"Bearer {app.state.session.value}"} if auth else {}
+    return TestClient(app, base_url=f"http://{host}", headers=headers)
 
 
 def test_health(tmp_path: Path) -> None:
@@ -57,6 +60,8 @@ def test_interactive_docs_are_off_but_the_schema_is_local(tmp_path: Path) -> Non
     client = client_for(tmp_path / "none.db")
     assert client.get("/api/docs").status_code == 404
     assert client.get("/api/openapi.json").status_code == 200
+    # The schema describes the API, so it sits behind the token like everything but health.
+    assert client_for(tmp_path / "none.db", auth=False).get("/api/openapi.json").status_code == 401
 
 
 def test_server_binds_to_loopback_only() -> None:

@@ -13,5 +13,8 @@ Short records of significant decisions: the context, the choice, and its consequ
 | [0007](0007-project-local-toolchain.md) | A project-local, checksum-verified toolchain | Accepted |
 | [0008](0008-theme-tokens-as-css-variables.md) | Theme tokens in TypeScript, delivered as CSS variables | Accepted |
 | [0009](0009-echo-stage-renderer.md) | The echo stage: imperative three.js, an SVG fallback, no React Three Fiber (measured) | Accepted |
+| [0010](0010-per-launch-token-and-document-bootstrap.md) | A per-launch API token, delivered in the HTML document | Accepted |
+| [0011](0011-data-providers-modes-and-consent.md) | Data providers, separate modes, and application consent | Accepted |
+| [0012](0012-container-units-for-scenes.md) | Wrapped scenes size themselves with container query units | Accepted |
 
 Template: **Status · Date**, then *Context*, *Decision*, *Consequences*, *Alternatives considered*.

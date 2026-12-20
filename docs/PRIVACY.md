@@ -30,9 +30,11 @@ When the owner authorizes access in Phase 3, the date, sources and scope are add
 | Normalized store | Contacts, handles, messages, calls in AppleEcho's schema | AppleEcho's application-support folder | **Never** |
 | Derived statistics | Counts, durations, streaks, archetypes | Memory and the store; on screen | Only inside an export the user creates and saves |
 | Message content | Text, emoji, attachments | Not stored unless the user enables text analytics | **Never** |
-| Display preferences | Theme, accessibility overrides | Browser `localStorage` key `appleecho.design.v1` | No |
+| Display preferences | Theme, accessibility overrides, contact display mode, shortcut setting | Browser `localStorage` keys `appleecho.design.v1` and `appleecho.preferences.v1` | No |
+| App state | Data mode, per-source consent, simulated conditions, contact rules (by internal contact id) | `data/state/state.json` (git-ignored; folder 0700, file 0600) | No |
+| Session token | The per-launch API credential | Process memory; `.run/session.json` (git-ignored; 0700/0600) while the dev API runs; page memory | No |
 
-Browser storage holds display preferences only. Communication data is never written to `localStorage`, `IndexedDB` or cookies.
+Browser storage holds display preferences only. Communication data and the session token are never written to `localStorage`, `sessionStorage`, `IndexedDB` or cookies.
 
 ## Controls implemented (Phase 1)
 
@@ -44,7 +46,7 @@ Browser storage holds display preferences only. Communication data is never writ
 | Trusted `Host` header (DNS-rebinding defence) | `TrustedHostMiddleware` | `test_api.py`; checked by hand: a forged host returned 400 |
 | No CDN or remote assets; local fonts; Swagger and ReDoc disabled | `main.py`, `index.html`, font packages | `test_api.py` (`/docs` returns 404) |
 | Content-Security-Policy in production builds | `vite.config.ts` | Production build run with no CSP violations |
-| Synthetic provenance badge on every screen that shows data | `ProvenanceBadge` | `DesignLab.test.tsx` |
+| Synthetic provenance badge on every screen that shows data | `ProvenanceBadge` (replaced in Phase 2.5 by `DataModeBadge`) | `DesignLab.test.tsx` |
 | Git ignore rules for databases, contact cards, exports, snapshots and secrets | `.gitignore` | `scripts/tests/test_privacy_check.py` |
 | Pre-commit guard: blocks data paths and patterns, **any SQLite file by its header** (whatever its name), and files over 5 MB | `scripts/privacy_check.py`, `.githooks/pre-commit` | `scripts/tests/test_privacy_check.py` (with a temporary repo) |
 
@@ -62,30 +64,54 @@ Run `make privacy-check` at any time to scan everything git would commit.
 
 **Phase 2 data access:** none. Development used only `data/synthetic/appleecho-synthetic.db`. No Apple database, Contacts or call-history location was read, listed or opened.
 
+## Controls added in Phase 2.5 (2026-12-19)
+
+| Control | Where | Verified by |
+|---|---|---|
+| Per-launch API token on every `/api` route except `/api/health`; origin allowlist; cross-site refusal; JSON-only state changes; no CORS; security headers | `security/`, `main.py` ([SECURITY.md](SECURITY.md)) | `test_security.py` (25); live curl checks |
+| Token bootstrap through the HTML document only (top-level navigation, loopback host, owner-only file); removed from the DOM after reading; never stored | `frontend/build/sessionBootstrap.ts`, `src/lib/session.ts` | `sessionBootstrap.test.ts` (12), `session.test.ts` (4); WebKit check |
+| Data providers with a closed phase gate; real mode never falls back to synthetic; mode always visible; caches keyed by generation | `providers/`, `service.py`, `DataModeBadge` ([DATA_ACCESS.md](DATA_ACCESS.md)) | `test_providers.py` (21), `WrappedRoute.test.tsx` |
+| Per-source, versioned application consent (content off by default); simulated OS permissions; withdraw all; clear generated data | `consent/`, `api/data.py`, Settings, Onboarding | `test_data_api.py`, `Settings.test.tsx` |
+| Safe SQLite access for databases AppleEcho did not create | `dbaccess/` ([DATABASE_ACCESS.md](DATABASE_ACCESS.md)) | `test_dbaccess.py` (22) |
+| Redacted logs, sanitized errors, allowlisted and bucketed diagnostics | `diagnostics/` ([REAL_DATA_TESTING.md](REAL_DATA_TESTING.md)) | `test_diagnostics.py`, `test_security.py` |
+| Coverage model: missing is never zero; completeness unknown for real data | `metrics/coverage.py` ([DATA_COVERAGE.md](DATA_COVERAGE.md)) | `test_coverage_and_scope.py`, `coverage.test.ts` |
+| Contact privacy: display modes plus API-enforced rules; exports default to anonymous | `privacy/contacts.ts`, `metrics/wrapped.py` ([CONTACT_PRIVACY.md](CONTACT_PRIVACY.md)) | `contacts.test.ts`, `test_coverage_and_scope.py`, `WrappedPlayer.test.tsx` |
+| `.run/` (token) and `.review/` (screenshots) are git-ignored and blocked by the pre-commit guard | `.gitignore`, `scripts/privacy_check.py` | `test_privacy_check.py` |
+
+**Phase 2.5 data access:** no Apple database, Contacts store or call-history location was read, listed or opened by AppleEcho code. One development-process incident is recorded in the [development log](DEVELOPMENT_LOG.md): a filesystem-wide `find` for a tool directory was run by the assistant and stopped. It matched directory names only and read no file contents.
+
 ## Controls planned (before real data is served)
 
-> **Required before Phase 3 serves any real statistic:** the per-launch token below. Phase 2's `/api/wrapped/{year}` endpoint is unauthenticated. That is acceptable only because it serves synthetic data.
-
-- **Per-launch API token.** Any local process can reach a loopback server, so once real data exists, every data endpoint (`/api/dataset`, `/api/wrapped/{year}` and later ones) requires a random token created at launch and handed only to the UI. It is compared in constant time, sent in a header rather than the URL, and never logged. Otherwise a program *without* Full Disk Access could read statistics through AppleEcho. In a packaged app, native IPC may replace HTTP entirely.
+- **Per-launch API token:** done in Phase 2.5 (see above). The packaged app (Phase 8) replaces the token file with native IPC.
 - **Snapshot hygiene:** copies made in a 0700 folder, originals verified unchanged by checksum, snapshots deleted after import by default, and a "Delete all AppleEcho data" command.
-- **Text analytics consent:** message bodies are read only if the user turns on text analytics (emoji, message length, laughter). Without consent the importer skips `text` and `attributedBody` entirely, and the scenes that need them are skipped.
+- **Text analytics consent** (the consent model exists in Phase 2.5; the importer does not): message bodies are read only if the user turns on text analytics (emoji, message length, laughter). Without consent the importer skips `text` and `attributedBody` entirely, and the scenes that need them are skipped.
 - **Export privacy preview:** before saving, the user sees the exact image. Names become initials or "Contact A", and phone numbers, email addresses and message text are hidden, until the user chooses otherwise for that export.
 - **Logging rules:** never log message content, names, phone numbers or email addresses. API paths carry only internal ids. Development access logs stay on the Mac.
-- **Clear permission messaging:** explain why Full Disk Access and the Contacts permission are needed, what is read, and how to revoke access.
+- **Clear permission messaging** (explanations written in Phase 2.5, still to be confirmed against real macOS behaviour): explain why Full Disk Access and the Contacts permission are needed, what is read, and how to revoke access.
+
+## Contact privacy
+
+Display modes (full name, first name, initials, anonymous) change how a visible person is written. Privacy rules (hide name, hide identity, exclude from rankings, exclude entirely) change what the API sends. Exports start anonymous. Details: [CONTACT_PRIVACY.md](CONTACT_PRIVACY.md).
 
 ## Rules for development (including AI assistants)
 
 - Work with the synthetic dataset. Real data may be used only after explicit authorization, and only on the owner's Mac.
 - Never paste real messages, names, numbers or statistics into web searches, issue trackers, chats or AI tools.
 - Never commit anything from `data/`, `exports/` or `snapshots/`, and never bypass the hook with `--no-verify`.
+- Never print raw rows, identifiers, message text or per-person statistics where an assistant can read them. Share only allowlisted diagnostics (`SafeReport`) ([REAL_DATA_TESTING.md](REAL_DATA_TESTING.md)).
+- Never take screenshots or recordings while real data is displayed. Visual review uses synthetic data only, and artefacts go in the git-ignored `.review/` folder.
+- Never run filesystem-wide searches (`find /`, `grep -r ~`). They can pass through protected Apple stores. Search the repository, `.tools/` and named caches only.
+- Never request real macOS permissions (Full Disk Access, Contacts) before Phase 3 is authorized.
 - Write tests with fictional data. Fixtures that mirror Apple's schemas contain synthetic values only. Phone numbers use the fictional 555-0100 to 555-0199 range, and email addresses use `example.com`, `.org` and `.net`.
 
 ## Threat model (summary)
 
+The full threat model, including residual risks, is in [SECURITY.md](SECURITY.md#threat-model).
+
 | Actor | Risk | Mitigation |
 |---|---|---|
-| Websites in the user's browser | Read the local API through DNS rebinding or cross-origin requests | Trusted-host checks; no CORS allowances; read-only endpoints; per-launch token (planned) |
-| Other local programs | Query the API, or read AppleEcho's store or snapshots | Token (planned); 0700 folders; snapshots deleted by default |
+| Websites in the user's browser | Read the local API through DNS rebinding or cross-origin requests | Trusted-host checks; origin allowlist; no CORS allowances; per-launch token |
+| Other local programs | Query the API, or read AppleEcho's store or snapshots | Token; 0700 folders; snapshots deleted by default. Same-user malware that reads the token file is out of scope |
 | The developer, by mistake | Commit data, or open live databases | Ignore rules, a content-aware hook, the path guard, read-only connections |
 | People seeing exports | Learn about third parties in the user's conversations | Private-by-default exports, privacy preview, no automatic sharing |
 | Misleading output | A fabricated or misread statistic | Written metric definitions, tests, coverage reporting, synthetic labelling |

@@ -5,7 +5,8 @@ Eight phases. **Every phase ends at an approval gate:** the work is tested, the 
 | Phase | Name | Status |
 |---|---|---|
 | 1 | Project foundation | Complete, approved (2026-12-19) |
-| 2 | Interactive Wrapped prototype (synthetic data) | **Complete, awaiting review** (2026-12-19) |
+| 2 | Interactive Wrapped prototype (synthetic data) | Complete (2026-12-19); Phase 2.5 was authorized after it |
+| 2.5 | Real-data readiness (synthetic data only) | **Complete, awaiting review** (2026-12-19) |
 | 3 | Apple data extraction (investigation and validation) | Not started; needs explicit data-access authorization |
 | 4 | Data normalization and analytics | Not started |
 | 5 | Analytics dashboard | Not started |
@@ -58,7 +59,27 @@ A full-screen, six-scene interactive story on **synthetic data only**, built to 
 
 **Exit criteria:** all six scenes play end to end with keyboard and pointer; tests cover the engine, the player state machine and the metric functions; performance and accessibility are measured, not estimated; the owner has reviewed the prototype. *All met except the owner's review.*
 
-**Carried to Phase 6:** a setting to turn single-key shortcuts off, the click-thirds navigation zone, sound (muted by default), a single `privacyView()`, export rendering, on-screen review of the other archetype environments, the label overlap while spheres pass, and profiling the isolated long frames at scene changes.
+**Carried to Phase 6:** the click-thirds navigation zone, sound (muted by default), export rendering, and profiling the isolated long frames at scene changes. *Done in Phase 2.5:* the shortcut setting, a single contact-display function (`displayContact`), on-screen review of all eight archetype environments, and the Inner Circle label overlap.
+
+---
+
+## Phase 2.5: Real-data readiness (complete, awaiting review)
+
+Prepare everything real data will need, **without accessing any**. Authorized by the owner on 2026-12-19, on branch `feat/phase-2.5-data-readiness`.
+
+- [x] Per-launch local API authentication: token, origin and fetch-metadata checks, JSON-only writes, no CORS, document bootstrap, redacted logs ([docs/SECURITY.md](docs/SECURITY.md), [ADR 0010](docs/decisions/0010-per-launch-token-and-document-bootstrap.md)).
+- [x] Data-provider architecture: a synthetic provider, Apple placeholders, the `REAL_DATA_EXTRACTION_ENABLED` gate, all source states, no synthetic fallback, generation-keyed caches, the mode always visible ([docs/DATA_ACCESS.md](docs/DATA_ACCESS.md), [ADR 0011](docs/decisions/0011-data-providers-modes-and-consent.md)).
+- [x] Consent: per-source, versioned explanations; content off by default; simulated macOS permissions and onboarding; revoke all; clear generated data.
+- [x] Safe SQLite infrastructure on synthetic databases: read-only locks, WAL, consistent reads, backup-API snapshots, schema profiles, structured errors ([docs/DATABASE_ACCESS.md](docs/DATABASE_ACCESS.md)).
+- [x] Sensitive-information protection: redaction, allowlisted diagnostics, sanitized errors, rules for AI assistants ([docs/REAL_DATA_TESTING.md](docs/REAL_DATA_TESTING.md)).
+- [x] Coverage model and notices; missing is never zero; scenes skip with reasons ([docs/DATA_COVERAGE.md](docs/DATA_COVERAGE.md)).
+- [x] Contact privacy: four display modes and four per-person rules, enforced by the API; exports default to anonymous ([docs/CONTACT_PRIVACY.md](docs/CONTACT_PRIVACY.md)).
+- [x] Design Lab personality gallery: all eight archetypes on dedicated synthetic personas; three new environments (Storyteller, Minimalist, Comedian).
+- [x] Accessibility: a shortcut setting, shortcut scoping, focus return, the Inner Circle label layout.
+- [x] Performance regression check against Phase 2 ([docs/PERFORMANCE.md](docs/PERFORMANCE.md)).
+- [x] Phase 3 plan ([docs/PHASE_3_PLAN.md](docs/PHASE_3_PLAN.md)).
+
+**Exit criteria:** `make check` passes; no Apple data accessed; the owner has reviewed the results. *All met except the owner's review.*
 
 ---
 
@@ -77,7 +98,7 @@ Investigate and validate **read-only** access to:
 - [ ] Historical coverage: first and last records, gaps, the effect of Messages in iCloud, and attachments only on other devices.
 - [ ] A supported-metrics matrix: what can be computed exactly, approximately, or not at all.
 - [ ] A permission-gated design for message text (`text` and `attributedBody`), used only for optional analytics with consent.
-- [ ] A per-launch API access token before any real data is served ([docs/PRIVACY.md](docs/PRIVACY.md)).
+- [x] A per-launch API access token before any real data is served (done in Phase 2.5, [docs/SECURITY.md](docs/SECURITY.md)).
 
 **Exit criteria:** a validated extraction design and test fixtures that mirror the real schemas, filled with synthetic values. No private data leaves the snapshot location.
 
